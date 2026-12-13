@@ -1,5 +1,11 @@
 # Novedades de Mol3D
 
+## v1.7 — Tangencia, importar DXF y SVG, desbaste por capas
+
+- **Restricción de tangencia** ⌒ en el boceto: pincha un tramo recto y después un círculo o un arco; la recta queda tocando la curva (la distancia del centro a la recta es igual al radio). La **cota de radio** sirve ahora también para los **arcos**.
+- **Importar DXF o SVG en un boceto** (botón «⤓ Importar DXF o SVG…» en las propiedades del boceto): trae los contornos de LibreCAD, QCAD, AutoCAD, Inkscape, Illustrator… con escala, llevar al origen, líneas abiertas y simplificación. Entiende LINE, ARC, CIRCLE, ELLIPSE, LWPOLYLINE/POLYLINE con bulge y SPLINE en DXF; path con curvas y arcos, rect, circle, ellipse, polygon, polyline, line y transform en SVG. Los contornos llegan como polilíneas editables (lectores de Made-rebanadas).
+- **Desbaste por capas** en el G-code 3D (🛠 Herramientas): antes del acabado, una fresa plana baja de pasada en pasada quitando el grueso y dejando un sobremetal; solo recorre donde queda material y sube entre zonas separadas. Después cambia a la fresa de bola (`T102 M06` → `T101 M06`) para el acabado. Un único archivo `_desbaste_acabado.nc` para el Simulador 3D de la Suite.
+
 ## v1.6 — CNC, 3MF, texto, jaula y ejercicios
 
 - **G-code de acabado 3D** (🛠 Herramientas): acabado en zigzag con fresa de bola de los cuerpos visibles, con las convenciones de la Suite CNC (N de 10 en 10, G71, T101 M06, bajada con avance reducido, M05 + M30), para el Simulador 3D. También guarda el **mapa de alturas** en PNG.

@@ -50,7 +50,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 
 <header class="port">
   <h1>Mol3D</h1>
-  <p>Manual de uso · versión 1.6 · Modelador 3D con historial de operaciones, sin internet · Por Eloi A.A.</p>
+  <p>Manual de uso · versión 1.7 · Modelador 3D con historial de operaciones, sin internet · Por Eloi A.A.</p>
 </header>
 
 <figure><img src="img/pantalla.jpg" alt="La pantalla de Mol3D con el jarrón de ejemplo"></figure>
@@ -65,6 +65,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
   <a href="#curvas">6. Tipos de curva</a><br>
   <a href="#restricciones">6b. Cotas y restricciones</a><br>
   <a href="#cara">6c. Bocetos sobre una cara</a><br>
+  <a href="#importar2d">6d. Importar un DXF o un SVG en el boceto</a><br>
   <a href="#curva3d">7. Curvas 3D y hélices</a><br>
   <a href="#solidos">8. Sólidos: primitivas, extrusión, revolución, loft y barrido</a><br>
   <a href="#resultado">9. Cuerpo nuevo, unir, restar o intersecar</a><br>
@@ -77,7 +78,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
   <a href="#vista">16. La vista 3D</a><br>
   <a href="#medir">16a. Medir, sección y reproducir</a><br>
   <a href="#mueblecad">16b. MUEBLECAD 2D: bocetos, plano y DXF</a><br>
-  <a href="#cnc">16c. G-code de acabado para la Suite CNC</a><br>
+  <a href="#cnc">16c. G-code 3D (desbaste y acabado) para la Suite CNC</a><br>
   <a href="#ejercicios">16d. Ejercicios guiados</a><br>
   <a href="#exportar">17. Exportar e importar</a><br>
   <a href="#archivos">18. Guardar, abrir y ejemplos</a><br>
@@ -179,7 +180,8 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
   <tr><td>↕</td><td>Vertical</td><td>un tramo recto</td></tr>
   <tr><td>⊙</td><td>Coincidente</td><td>dos puntos (de la misma curva o de dos curvas): se quedan juntos</td></tr>
   <tr><td>⟷</td><td>Cota de distancia</td><td>un tramo (su largo) o dos puntos; después se escribe la medida</td></tr>
-  <tr><td>R</td><td>Cota de radio</td><td>un círculo; después se escribe el radio</td></tr>
+  <tr><td>R</td><td>Cota de radio</td><td>un círculo o un arco; después se escribe el radio</td></tr>
+  <tr><td>⌒</td><td>Tangente</td><td>un tramo recto y después un círculo o un arco: la recta queda tocando la curva</td></tr>
   <tr><td>∥ ⊥ =</td><td>Paralelo, perpendicular, igual longitud</td><td>dos tramos rectos</td></tr>
   <tr><td>📌</td><td>Fijar</td><td>un punto: se queda donde está</td></tr>
 </table>
@@ -191,6 +193,17 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 <h2 id="cara">6c. Bocetos sobre una cara</h2>
 <p><b>Boceto en cara</b> (grupo Curvas) pide que pinches una <b>cara plana</b> de un sólido exacto; el boceto nuevo queda sobre esa cara (el eje u, lo más parecido a X) y se entra a dibujar. Es lo más cómodo para taladros, cajeados o resaltes: dibuja y extruye restando o uniendo.</p>
 <p>El boceto <b>sigue a la cara</b>: si la pieza cambia de grueso o de medida (por ejemplo con una variable), el boceto se mueve con ella. Se puede cambiar de cara con «Elegir otra cara…» en Propiedades, y el desfase lo separa de la cara.</p>
+
+<h2 id="importar2d">6d. Importar un DXF o un SVG en el boceto</h2>
+<p>Con un boceto elegido, el botón <b>⤓ Importar DXF o SVG…</b> de Propiedades trae los contornos de un dibujo hecho en LibreCAD, QCAD, AutoCAD, Inkscape, Illustrator… La X del dibujo va al eje u del boceto y la Y, al eje v.</p>
+<ul>
+  <li><b>Escala</b>: multiplica las medidas (el DXF se lee en sus unidades y el SVG en mm, según su tamaño).</li>
+  <li><b>Llevar al origen</b>: pone la esquina de abajo a la izquierda del dibujo en el origen del boceto.</li>
+  <li><b>Líneas abiertas</b>: trae también los trazos que no cierran (para revoluciones o barridos).</li>
+  <li><b>Simplificar</b>: quita los puntos que se separan menos de esa distancia de la forma.</li>
+</ul>
+<p>Del DXF lee LINE, ARC, CIRCLE, ELLIPSE, LWPOLYLINE y POLYLINE (con arcos) y SPLINE; del SVG, los trayectos (con curvas y arcos), rectángulos, círculos, elipses, polígonos y líneas, con sus transformaciones. Las líneas sueltas que se tocan se unen en contornos. Todo llega como <b>polilíneas</b> que se pueden editar punto a punto; los contornos de dentro hacen agujeros al extruir.</p>
+<div class="caja">Para conservar los <b>arcos exactos</b> de un DXF (y no una polilínea), ábrelo en MUEBLECAD (▱ Editar en MUEBLECAD 2D → Insertar DXF) y pulsa ✓ Usar en Mol3D. Los textos de un SVG hay que pasarlos antes a trayecto (en Inkscape, Trayecto → Objeto a trayecto).</div>
 
 <h2 id="curva3d">7. Curvas 3D y hélices</h2>
 <p>La <b>Curva 3D</b> es una spline, polilínea o NURBS con puntos en el espacio. Se usa como <b>trayectoria</b> de un barrido. En la vista, clic en un punto para elegirlo y arrastra las flechas del gizmo para moverlo; doble clic en la curva añade un punto entre dos; <kbd>Supr</kbd> lo borra. En Propiedades se pueden escribir las coordenadas y añadir puntos al final.</p>
@@ -324,10 +337,14 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 </ul>
 <p>Las rectas, arcos y círculos salen como LINE, ARC y CIRCLE, en mm, listos para el Calcador, el Generador de G-code o MUEBLECAD.</p>
 
-<h2 id="cnc">16c. G-code de acabado para la Suite CNC</h2>
-<p><b>🛠 Herramientas → G-code de acabado 3D</b> calcula un acabado en <b>zigzag con fresa de bola</b> de los cuerpos visibles, vistos desde arriba, y lo guarda como <code>.nc</code> para el <b>Simulador 3D</b> de la Suite. Se eligen la herramienta (T101…), el diámetro de la fresa, el paso lateral, la dirección de las pasadas, los avances (de corte y de bajada), el giro, la altura de seguridad, dónde va Z0 (arriba del modelo o en la mesa) y el muestreo.</p>
+<h2 id="cnc">16c. G-code 3D (desbaste y acabado) para la Suite CNC</h2>
+<p><b>🛠 Herramientas → G-code 3D: desbaste y acabado</b> calcula un acabado en <b>zigzag con fresa de bola</b> de los cuerpos visibles, vistos desde arriba, y lo guarda como <code>.nc</code> para el <b>Simulador 3D</b> de la Suite. Se eligen la herramienta (T101…), el diámetro de la fresa, el paso lateral, la dirección de las pasadas, los avances (de corte y de bajada), el giro, la altura de seguridad, dónde va Z0 (arriba del modelo o en la mesa) y el muestreo.</p>
 <p>El programa sigue las convenciones de la Suite: bloques N de 10 en 10, <code>G71 G90</code>, <code>T101 M06</code>, <code>S… M03</code>, bajada con el avance reducido, comentarios con <code>;</code> y final con <code>M05</code> y <code>M30</code>. El cero pieza X0 Y0 está en la esquina de abajo a la izquierda de la caja del modelo. La punta de la fresa se calcula para que la bola toque la superficie sin entrar en ella.</p>
-<div class="caja aviso">Es solo el <b>acabado</b>: no hace desbaste por capas. Sirve para ver el recorrido en el simulador o para una pieza que ya está cerca de su forma.</div>
+<h3>Desbaste por capas</h3>
+<p>Se supone que el bruto es un bloque con la altura del modelo. Marca <b>Desbaste por capas con fresa plana</b> para quitar antes el grueso: la fresa plana (T102 por defecto) baja de <b>pasada en Z</b> en pasada desde arriba del modelo, en zigzag con su <b>paso lateral</b>, y deja un <b>sobremetal</b> sobre la pieza para el acabado. En cada capa solo recorre donde aún queda material y sube a la altura de seguridad para saltar entre zonas separadas; donde la pieza queda más alta que la capa, pasa por encima de ella sin tocarla.</p>
+<figure><img class="estrecha" src="img/cnc_desbaste.jpg" alt="Ventana del G-code 3D con el desbaste activado" style="max-width:480px"><figcaption>Desbaste con fresa plana Ø10 y acabado con fresa de bola Ø6</figcaption></figure>
+<p>Después del desbaste el programa para el cabezal (<code>M05</code>), cambia a la fresa de bola (<code>T101 M06</code>) y hace el acabado. Todo va en un único archivo <code>…_desbaste_acabado.nc</code>, con un comentario <code>; capa 1: Z-3</code> al empezar cada capa.</p>
+<div class="caja aviso">La fresa plana entra en cada zona bajando en vertical (con el avance de bajada), sin rampa ni hélice: usa una fresa que corte al centro y pasadas prudentes. El acabado es en una sola dirección (X o Y) y se ve todo desde arriba: las zonas en contrasalida (por debajo de un voladizo) no se mecanizan.</div>
 <p>«Mapa de alturas (PNG)» guarda la altura de cada punto en grises (blanco, lo más alto), con 1 píxel = el muestreo elegido.</p>
 
 <h2 id="ejercicios">16d. Ejercicios guiados</h2>
@@ -392,12 +409,12 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 
 <h2 id="limites">21. Limitaciones de esta versión</h2>
 <ul>
-  <li>Los bocetos no tienen restricciones geométricas (paralelo, tangente, igual…) ni cotas que se arrastren: las medidas se dan con el imán o escribiendo las coordenadas de los puntos.</li>
-  <li>Los bocetos van en los planos XY, XZ y YZ (con desfase e inclinación), no sobre una cara de un sólido.</li>
+  <li>Las restricciones del boceto no incluyen concéntrico, simétrico ni tangencia entre dos curvas (solo recta-círculo y recta-arco), y las cotas no se arrastran: se escribe el valor. Para algo más elaborado, MUEBLECAD.</li>
+  <li>Los DXF y SVG importados llegan como polilíneas (los arcos exactos, a través de MUEBLECAD).</li>
   <li>Redondeo, chaflán y vaciado solo funcionan en sólidos exactos. Las aristas y caras elegidas se reconocen por su posición: si la pieza cambia mucho, puede que haya que volver a elegirlas.</li>
   <li>Las mallas no se pueden guardar en STEP, y una booleana entre un sólido exacto y una malla da una malla.</li>
   <li>Los cálculos se hacen en el navegador: operaciones pesadas (vaciados de formas complejas, formas implícitas con malla muy fina) pueden tardar un segundo o más, y la interfaz espera mientras tanto (sale «⏳ Calculando…»).</li>
-  <li>El G-code 3D es solo de acabado (sin desbaste por capas). El texto se calca de la fuente: va bien a partir de unos 5 mm de alto.</li>
+  <li>El G-code 3D ve la pieza desde arriba (3 ejes) y el desbaste baja en vertical, sin rampas. El texto se calca de la fuente: va bien a partir de unos 5 mm de alto.</li>
 </ul>
 
 <footer>Mol3D · Por Eloi A.A. · Manual con licencia CC BY-SA 4.0 · Programa EUPL-1.2 · Motores: OpenCascade (LGPL-2.1), Manifold (Apache-2.0), Three.js (MIT)</footer>

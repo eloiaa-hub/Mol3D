@@ -117,6 +117,7 @@ function pintarPropiedades() {
   }
   if (o.tipo === 'boceto' && o.plano.base === 'CARA' && !o.plano.cuerpo) h += '<div class="msg atencion">Pulsa «Elegir la cara en la vista» y pincha una cara plana.</div>';
   if (o.tipo === 'boceto') h += '<button class="ancho" id="pMueblecad" title="Dibuja, acota, recorta, desfasa y empalma con todas las herramientas de MUEBLECAD 2D; al aceptar, las curvas vuelven aquí">▱ Editar en MUEBLECAD 2D' + (o.mc ? ' (con sus cotas)' : '') + '</button>';
+  if (o.tipo === 'boceto') h += '<button class="ancho" id="pImp2D" title="Contornos de un DXF (LibreCAD, AutoCAD…) o un SVG (Inkscape, Illustrator…)">⤓ Importar DXF o SVG…</button>';
   if (o.tipo === 'boceto') h += panelCurvas(o);
   if (o.tipo === 'boceto') h += panelRestricciones(o);
   if (o.tipo === 'curva3d') h += panelPuntos3d(o);
@@ -221,6 +222,7 @@ function enlazarCampos(cont, o) {
   cont.querySelectorAll('[data-accion]').forEach(el => el.onclick = () => ACCIONES[el.dataset.accion](o));
   enlazarPanelCurvas(cont, o); enlazarPanelRestricciones(cont, o); enlazarPanelElementos(cont, o); enlazarPanelJaula(cont, o); enlazarPanelPuntos3d(cont, o);
   const pm = $('#pMueblecad'); if (pm) pm.onclick = () => editarEnMueblecad(o);
+  const pi = $('#pImp2D'); if (pi) pi.onclick = () => dialogoImportar2D(o);
   const pe = $('#pEditar'); if (pe) pe.onclick = () => { UI.edita === o.id ? salirEdicion() : entrarEdicion(o.id); };
   $('#pSubir').onclick = () => { if (moverOperacion(o.id, -1)) cambio(); };
   $('#pBajar').onclick = () => { if (moverOperacion(o.id, 1)) cambio(); };
