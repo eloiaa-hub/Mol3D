@@ -1,5 +1,11 @@
 # Novedades de Mol3D
 
+## v1.1
+
+- **Exportar a SolidCraft**: `.sc` (su archivo de siempre) y JSON plano, con cada cuerpo con su nombre y su color (como malla, el mismo formato que Made-rebanadas). Para conservar las caras exactas en SolidCraft, sigue sirviendo el STEP.
+- **Miniaturas**: los ejemplos de la ventana de inicio llevan su imagen, y la forma de la primitiva y la forma de partida de la malla de subdivisión se eligen con dibujos.
+- `herramientas_desarrollo/miniaturas.py` vuelve a generar las miniaturas desde el propio programa.
+
 ## v1.0
 
 Primera versión.

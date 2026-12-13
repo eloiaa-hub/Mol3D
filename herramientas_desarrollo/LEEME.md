@@ -7,6 +7,7 @@ No hacen falta para usar el programa: solo para cambiarlo.
 | `src/01_base.js` … `src/09z_inicio.js` | El código del programa en partes. `assets/js/app.js` es su unión, en orden |
 | `construir.bat` / `construir.sh` | Une las partes en `../assets/js/app.js` (Windows / Linux o Mac) |
 | `package.json` + `entry_*.js` | Reconstruyen las librerías sin módulos: `npm install` y `npm run todo` (o `three`, `occ`, `manifold` por separado) |
+| `miniaturas.py` | Vuelve a generar `../assets/miniaturas` (ejemplos, primitivas y jaulas) abriendo el programa en Chrome con Playwright |
 | `empaquetar_wasm.py` | Convierte un `.wasm` en un `.js` (gzip + base64) que se carga con `<script>`. Así el programa funciona con doble clic: con `file://` el navegador no deja leer archivos con `fetch()` |
 
 ## Librerías (en `assets/js`)
@@ -32,6 +33,7 @@ El `.wasm` de OpenCascade va en un archivo aparte, como pide la LGPL: se puede c
 | `07_vista.js` | Vista 3D (Z arriba), geometría de los cuerpos en caché por forma, guías, proyección y cámara |
 | `08_edicion.js` | Edición en la vista: herramientas de boceto, imán, gizmo (TransformControls), jaula, SDF, aristas y caras, teclado |
 | `09_interfaz.js` | Historial, panel de propiedades generado desde los campos, paneles de curvas / puntos / jaula / elementos, exportar, menús |
+| `09y_solidcraft.js` | Exportar a SolidCraft (`.sc` con blobs SCMESH01 y JSON plano), el mismo formato que Made-rebanadas |
 | `09z_inicio.js` | Ejemplos, diálogos e inicio |
 
 ## Cómo añadir una operación

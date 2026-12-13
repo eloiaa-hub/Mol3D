@@ -93,7 +93,7 @@ function dialogoInicio(primera) {
   if (primera && auto) { try { const a = JSON.parse(auto); if (a.operaciones && a.operaciones.length) rec = '<button class="tarjeta recuperar" id="iRecuperar"><span class="ic">↺</span><b>Seguir con lo último</b><span>«' + esc(a.nombre) + '», ' + a.operaciones.length + ' operaciones</span></button>'; } catch (e) { /* nada */ } }
   const m = dialogo(primera ? 'Mol3D — modelador 3D con historial' : 'Ejemplos', '<p class="nota">Cada modelo guarda su historial de operaciones: puedes volver a cualquier boceto o curva, mover sus puntos y todo lo que viene después se recalcula.</p>' +
     '<div class="tarjetas">' + rec + (primera ? '<button class="tarjeta" id="iVacio"><span class="ic">＋</span><b>Empezar vacío</b><span>Añade un boceto o una primitiva</span></button>' : '') +
-    EJEMPLOS.map((e, i) => '<button class="tarjeta" data-ej="' + i + '"><span class="ic">' + e.icono + '</span><b>' + esc(e.nombre) + '</b><span>' + esc(e.txt) + '</span></button>').join('') + '</div>', true);
+    EJEMPLOS.map((e, i) => '<button class="tarjeta con-img" data-ej="' + i + '"><img class="mini" src="assets/miniaturas/ej_' + i + '.jpg" alt="" onerror="this.remove()"><b><span class="ic-mini">' + e.icono + '</span> ' + esc(e.nombre) + '</b><span>' + esc(e.txt) + '</span></button>').join('') + '</div>', true);
   m.querySelectorAll('[data-ej]').forEach(b => b.onclick = () => { cerrarDialogo(); cargarEjemplo(+b.dataset.ej); });
   const v = $('#iVacio'); if (v) v.onclick = () => cerrarDialogo();
   const r = $('#iRecuperar'); if (r) r.onclick = () => { cerrarDialogo(); try { cargarDocumento(JSON.parse(auto)); guardarPaso(); actualizarTodo(); camara('encuadrar'); } catch (e) { aviso('No se ha podido recuperar'); } };
@@ -113,7 +113,10 @@ function enlazarBarra() {
   $('#bExportar').onclick = ev => menu(ev.currentTarget, [
     { txt: '🧊 STL (impresión 3D, mallas)', fn: () => exportar('stl'), titulo: 'Todos los cuerpos visibles en un STL binario (mm)' },
     { txt: '🧊 OBJ (Blender y otros)', fn: () => exportar('obj') },
-    { txt: '📐 STEP (CAD: Fusion, FreeCAD, SolidWorks)', fn: () => exportar('step'), titulo: 'Solo los sólidos exactos; las mallas no van en el STEP' },
+    { txt: '📐 STEP (CAD: Fusion, FreeCAD, SolidWorks, SolidCraft)', fn: () => exportar('step'), titulo: 'Solo los sólidos exactos, con sus caras exactas; las mallas no van en el STEP' },
+    '-',
+    { txt: '◆ SolidCraft (.sc)', fn: () => exportar('sc'), titulo: 'El diseño listo para abrir en SolidCraft: cada cuerpo con su nombre y color (como malla)' },
+    { txt: '◆ SolidCraft (JSON plano)', fn: () => exportar('scjson'), titulo: 'El mismo documento de SolidCraft en texto, con las mallas dentro' },
   ]);
   $('#bImagen').onclick = imagenPNG;
   $('#bTema').onclick = () => tema(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');

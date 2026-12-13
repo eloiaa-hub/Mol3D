@@ -161,3 +161,12 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .barra-carga{height:8px;border-radius:4px;background:var(--panel2);border:1px solid var(--borde);overflow:hidden;margin-bottom:10px}
 .barra-carga div{height:100%;width:0;background:var(--acento);transition:width .3s}
 .carga.error #cargaTxt{color:var(--peligro)}
+/* selector con imágenes y tarjetas con miniatura */
+.selimg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:4px}
+.selimg button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px;font-size:11px;overflow:hidden}
+.selimg img{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:4px;background:var(--vista);display:block}
+.selimg span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tarjeta.con-img{padding:0 0 10px;overflow:hidden}
+.tarjeta.con-img > b,.tarjeta.con-img > span{padding:0 12px}
+.tarjeta .mini{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;border-bottom:1px solid var(--borde);background:var(--vista);margin-bottom:4px}
+.tarjeta .ic-mini{color:var(--acento)}

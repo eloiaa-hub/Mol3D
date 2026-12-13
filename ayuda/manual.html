@@ -50,7 +50,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 
 <header class="port">
   <h1>Mol3D</h1>
-  <p>Manual de uso · versión 1.0 · Modelador 3D con historial de operaciones, sin internet · Por Eloi A.A.</p>
+  <p>Manual de uso · versión 1.1 · Modelador 3D con historial de operaciones, sin internet · Por Eloi A.A.</p>
 </header>
 
 <figure><img src="img/pantalla.jpg" alt="La pantalla de Mol3D con el jarrón de ejemplo"></figure>
@@ -89,7 +89,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 <p>Unidades: <b>milímetros</b>. Ejes: <b>Z hacia arriba</b>, como en la CNC (X rojo, Y verde, Z azul).</p>
 
 <h2 id="abrir">2. Abrir el programa</h2>
-<p>Abre <code>Mol3D.html</code> con doble clic (Chrome, Edge o Firefox actualizados). No necesita internet ni instalar nada. Al arrancar carga los dos motores 3D (unos 10 MB, un par de segundos) y ofrece empezar vacío, <b>seguir con lo último</b> (se guarda una copia automática en el navegador) o abrir un <b>ejemplo</b>.</p>
+<p>Abre <code>Mol3D.html</code> con doble clic (Chrome, Edge o Firefox actualizados). No necesita internet ni instalar nada. Al arrancar carga los dos motores 3D (unos 10 MB, un par de segundos) y ofrece empezar vacío, <b>seguir con lo último</b> (se guarda una copia automática en el navegador) o abrir un <b>ejemplo</b> (cada uno con su imagen).</p>
 <figure><img src="img/inicio.jpg" alt="Ventana de inicio con los ejemplos"><figcaption>Ventana de inicio</figcaption></figure>
 <div class="caja aviso">Copia siempre la <b>carpeta completa</b>: el programa necesita <code>assets</code> (código y motores) y <code>ayuda</code> (este manual).</div>
 
@@ -167,6 +167,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
   <tr><td>↝ Barrido</td><td>Pasa un perfil (curva cerrada) a lo largo de una trayectoria</td><td>Trayectoria (curva 3D o curva de otro boceto), «llevar el perfil al inicio» (coloca el origen del boceto en el principio de la trayectoria, perpendicular), orientación</td></tr>
   <tr><td>⤓ Importar</td><td>Trae un STEP (sólido exacto) o un STL (malla)</td><td>Posición, giro y escala. El archivo se guarda dentro del proyecto.</td></tr>
 </table>
+<p>La forma de la primitiva (y la forma de partida de la malla de subdivisión) se elige pinchando su dibujo en Propiedades.</p>
 <p>Al usar un boceto en una operación, el boceto se oculta (como en los programas de CAD). Con ◉ se vuelve a ver.</p>
 
 <h2 id="resultado">9. Cuerpo nuevo, unir, restar o intersecar</h2>
@@ -254,7 +255,8 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 <ul>
   <li><b>STL</b>: todos los cuerpos visibles en un STL binario en mm, para la impresora 3D o el laminador.</li>
   <li><b>OBJ</b>: para Blender y otros programas de render o animación (un objeto por cuerpo).</li>
-  <li><b>STEP</b>: solo los sólidos exactos, con sus caras exactas, para Fusion, FreeCAD, SolidWorks o el CAM de la CNC. Las mallas no van en el STEP.</li>
+  <li><b>STEP</b>: solo los sólidos exactos, con sus caras exactas, para Fusion, FreeCAD, SolidWorks, SolidCraft o el CAM de la CNC. Las mallas no van en el STEP.</li>
+  <li><b>SolidCraft (.sc)</b>: el diseño listo para abrir en <a href="https://solidcraft.io/">SolidCraft</a> (CAD paramétrico libre), con cada cuerpo con su nombre y su color. Los cuerpos van como malla (también los sólidos exactos): para seguir trabajando con las caras exactas en SolidCraft, importa el STEP. El <b>JSON plano</b> es el mismo documento en texto.</li>
   <li><b>Imagen</b>: la vista en PNG a alta resolución.</li>
   <li><b>Importar STEP / STL</b> (grupo Sólidos): el archivo se guarda dentro del proyecto y se puede combinar con lo demás.</li>
 </ul>

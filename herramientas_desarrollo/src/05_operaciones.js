@@ -56,7 +56,7 @@ const TIPOS = {
     ayuda: 'Caja, cilindro, esfera, cono o toro, con medidas y posición editables.',
     nuevo: () => ({ forma: 'caja', ancho: 60, fondo: 40, alto: 30, radio: 20, radio2: 8, apoyo: 'base', pos: [0, 0, 0], rot: [0, 0, 0], op: 'nuevo', objetivo: '', color: '' }),
     campos: [
-      { k: 'forma', t: 'sel', et: 'Forma', op: [['caja', 'Caja'], ['cilindro', 'Cilindro'], ['esfera', 'Esfera'], ['cono', 'Cono / tronco de cono'], ['toro', 'Toro (rosco)']] },
+      { k: 'forma', t: 'selimg', img: 'prim', et: 'Forma', op: [['caja', 'Caja'], ['cilindro', 'Cilindro'], ['esfera', 'Esfera'], ['cono', 'Cono / tronco de cono'], ['toro', 'Toro (rosco)']] },
       { k: 'ancho', t: 'num', et: 'Ancho (X)', u: 'mm', min: 0.01, si: o => o.forma === 'caja' },
       { k: 'fondo', t: 'num', et: 'Fondo (Y)', u: 'mm', min: 0.01, si: o => o.forma === 'caja' },
       { k: 'alto', t: 'num', et: 'Alto (Z)', u: 'mm', min: 0.01, si: o => ['caja', 'cilindro', 'cono'].includes(o.forma) },
@@ -358,7 +358,7 @@ const TIPOS = {
     ayuda: 'Una jaula de pocos puntos que se suaviza (Catmull-Clark). Arrastra los vértices de la jaula para modelar formas orgánicas.',
     nuevo: () => ({ base: 'caja', ancho: 60, fondo: 40, alto: 40, radio: 30, radio2: 10, sx: 2, sy: 2, sz: 2, lados: 8, niveles: 2, simetria: true, mov: {}, pos: [0, 0, 20], op: 'nuevo', objetivo: '', color: '' }),
     campos: [
-      { k: 'base', t: 'sel', et: 'Forma de partida', op: [['caja', 'Caja'], ['esfera', 'Esfera (caja redondeada)'], ['cilindro', 'Cilindro'], ['toro', 'Toro (rosco)'], ['plano', 'Plano (lámina)']] },
+      { k: 'base', t: 'selimg', img: 'jaula', et: 'Forma de partida', op: [['caja', 'Caja'], ['esfera', 'Esfera (caja redondeada)'], ['cilindro', 'Cilindro'], ['toro', 'Toro (rosco)'], ['plano', 'Plano (lámina)']] },
       { k: 'ancho', t: 'num', et: 'Ancho (X)', u: 'mm', min: 0.1, si: o => o.base === 'caja' || o.base === 'plano' },
       { k: 'fondo', t: 'num', et: 'Fondo (Y)', u: 'mm', min: 0.1, si: o => o.base === 'caja' || o.base === 'plano' },
       { k: 'alto', t: 'num', et: 'Alto (Z)', u: 'mm', min: 0.1, si: o => o.base === 'caja' || o.base === 'cilindro' },

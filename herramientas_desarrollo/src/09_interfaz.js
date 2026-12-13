@@ -135,6 +135,8 @@ function campoHTML(o, c) {
       return '<label class="fila chk"' + tip + '><input type="checkbox" data-k="' + c.k + '" data-t="bool"' + (v ? ' checked' : '') + '> ' + et + '</label>';
     case 'sel':
       return '<label class="fila"' + tip + '><span>' + et + '</span><select data-k="' + c.k + '">' + c.op.map(([a, b]) => '<option value="' + a + '"' + (a === v ? ' selected' : '') + '>' + esc(b) + '</option>').join('') + '</select></label>';
+    case 'selimg':
+      return '<div class="fila col"' + tip + '><span>' + et + '</span><div class="selimg">' + c.op.map(([a, b]) => '<button type="button" data-ki="' + c.k + '" data-v="' + a + '" class="' + (a === v ? 'activo' : '') + '" title="' + esc(b) + '"><img src="assets/miniaturas/' + c.img + '_' + a + '.jpg" alt="" onerror="this.style.visibility=\'hidden\'"><span>' + esc(b.replace(/\s*\(.*\)$/, '').split(' / ')[0]) + '</span></button>').join('') + '</div></div>';
     case 'color':
       return '<label class="fila"' + tip + '><span>' + et + '</span><input type="color" data-k="' + c.k + '" data-t="color" value="' + (v || colorActual(o)) + '"></label>';
     case 'vec3':
@@ -186,6 +188,7 @@ function enlazarCampos(cont, o) {
       cambio();
     });
   });
+  cont.querySelectorAll('[data-ki]').forEach(el => el.onclick = () => { if (getK(o, el.dataset.ki) === el.dataset.v) return; setK(o, el.dataset.ki, el.dataset.v); cambio(); });
   cont.querySelectorAll('[data-anade]').forEach(el => el.onchange = () => { if (!el.value) return; const k = el.dataset.anade; setK(o, k, (getK(o, k) || []).concat(el.value)); const b = opPorId(el.value); if (b) b.oculto = true; cambio(); });
   cont.querySelectorAll('[data-ord]').forEach(el => el.onclick = () => { const a = o.bocetos, i = +el.dataset.ord, j = i + +el.dataset.d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; cambio(); });
   cont.querySelectorAll('[data-quita]').forEach(el => el.onclick = () => { o.bocetos.splice(+el.dataset.quita, 1); cambio(); });
@@ -407,7 +410,10 @@ function exportar(formato) {
   if (!cs.length) { aviso('No hay cuerpos visibles para exportar'); return; }
   const nom = nombreArchivo(D.nombre);
   try {
-    if (formato === 'step') {
+    if (formato === 'sc' || formato === 'scjson') {
+      const n = exportarSolidcraft(formato === 'scjson');
+      aviso('SolidCraft guardado (' + n + ' cuerpo' + (n === 1 ? '' : 's') + ' como malla; con STEP se conservan las caras exactas)', 4000);
+    } else if (formato === 'step') {
       const b = cs.filter(c => c.tipo === 'brep');
       if (!b.length) { aviso('STEP solo guarda sólidos exactos; los cuerpos visibles son mallas (usa STL u OBJ)'); return; }
       descargar(nom + '.step', exportarSTEPB(b.map(c => c.forma)), 'model/step');

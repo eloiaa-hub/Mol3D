@@ -1,6 +1,6 @@
 # Mol3D — Por Eloi A.A.
 
-**Versión 1.0** · novedades en [NOVEDADES.md](NOVEDADES.md)
+**Versión 1.1** · novedades en [NOVEDADES.md](NOVEDADES.md)
 
 **Portada en línea:** <https://eloiaa-hub.github.io/Mol3D/>
 
@@ -23,7 +23,7 @@ Funciona en el navegador (Chrome, Edge o Firefox), sin instalar nada y **sin con
 - **Sólidos exactos (OpenCascade)**: primitivas (caja, cilindro, esfera, cono, toro), **extrusión** (recta, simétrica o ahusada), **revolución**, **loft** entre perfiles, **barrido**, **booleanas**, **redondeos** y **chaflanes** eligiendo las aristas con el ratón, **vaciado** (cáscara), mover / girar / escalar, **matriz** lineal o circular y **simetría**.
 - **Formas orgánicas**: **mallas de subdivisión** (Catmull-Clark) con jaula de vértices editable y simetría, **formas implícitas (SDF)** con esferas, cápsulas, cajas, toros y cilindros que se funden con uniones suaves, **deformadores** (torcer, afilar, doblar, ondular, inflar) y **suavizado** de mallas.
 - Sólidos exactos y mallas se pueden combinar en booleanas (con Manifold).
-- **Exportar**: **STL** (impresión 3D), **OBJ** (Blender) y **STEP** (Fusion, FreeCAD, SolidWorks). **Importar** STEP y STL. Imagen PNG.
+- **Exportar**: **STL** (impresión 3D), **OBJ** (Blender), **STEP** (Fusion, FreeCAD, SolidWorks, SolidCraft) y **SolidCraft** (`.sc` o JSON plano). **Importar** STEP y STL. Imagen PNG.
 - Proyecto en **JSON** con todo el historial; se guarda una copia automática en el navegador.
 
 ## Archivos
@@ -36,6 +36,7 @@ Funciona en el navegador (Chrome, Edge o Firefox), sin instalar nada y **sin con
 | `assets/js/three-bundle.js` | [Three.js](https://threejs.org) empaquetado sin módulos, para funcionar con doble clic |
 | `assets/js/occ-*.js` | [OpenCascade](https://dev.opencascade.org) (compilación de [replicad](https://replicad.xyz)), comprimido en un `.js` |
 | `assets/js/manifold-*.js` | [Manifold](https://github.com/elalish/manifold), comprimido en un `.js` |
+| `assets/miniaturas/` | Imágenes de los ejemplos y de las formas de partida |
 | `assets/css/estilo.css` | Estilos (los de la Suite) |
 | `ayuda/` | Manual (`manual.html`, `manual.pdf`) y capturas |
 | `herramientas_desarrollo/` | Solo para cambiar el programa (ver su `LEEME.md`) |

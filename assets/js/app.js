@@ -9,7 +9,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
-const VERSION = '1.0';
+const VERSION = '1.1';
 const T = window.THREE;
 
 /* ===================== UTILIDADES ===================== */
@@ -916,7 +916,7 @@ const TIPOS = {
     ayuda: 'Caja, cilindro, esfera, cono o toro, con medidas y posición editables.',
     nuevo: () => ({ forma: 'caja', ancho: 60, fondo: 40, alto: 30, radio: 20, radio2: 8, apoyo: 'base', pos: [0, 0, 0], rot: [0, 0, 0], op: 'nuevo', objetivo: '', color: '' }),
     campos: [
-      { k: 'forma', t: 'sel', et: 'Forma', op: [['caja', 'Caja'], ['cilindro', 'Cilindro'], ['esfera', 'Esfera'], ['cono', 'Cono / tronco de cono'], ['toro', 'Toro (rosco)']] },
+      { k: 'forma', t: 'selimg', img: 'prim', et: 'Forma', op: [['caja', 'Caja'], ['cilindro', 'Cilindro'], ['esfera', 'Esfera'], ['cono', 'Cono / tronco de cono'], ['toro', 'Toro (rosco)']] },
       { k: 'ancho', t: 'num', et: 'Ancho (X)', u: 'mm', min: 0.01, si: o => o.forma === 'caja' },
       { k: 'fondo', t: 'num', et: 'Fondo (Y)', u: 'mm', min: 0.01, si: o => o.forma === 'caja' },
       { k: 'alto', t: 'num', et: 'Alto (Z)', u: 'mm', min: 0.01, si: o => ['caja', 'cilindro', 'cono'].includes(o.forma) },
@@ -1218,7 +1218,7 @@ const TIPOS = {
     ayuda: 'Una jaula de pocos puntos que se suaviza (Catmull-Clark). Arrastra los vértices de la jaula para modelar formas orgánicas.',
     nuevo: () => ({ base: 'caja', ancho: 60, fondo: 40, alto: 40, radio: 30, radio2: 10, sx: 2, sy: 2, sz: 2, lados: 8, niveles: 2, simetria: true, mov: {}, pos: [0, 0, 20], op: 'nuevo', objetivo: '', color: '' }),
     campos: [
-      { k: 'base', t: 'sel', et: 'Forma de partida', op: [['caja', 'Caja'], ['esfera', 'Esfera (caja redondeada)'], ['cilindro', 'Cilindro'], ['toro', 'Toro (rosco)'], ['plano', 'Plano (lámina)']] },
+      { k: 'base', t: 'selimg', img: 'jaula', et: 'Forma de partida', op: [['caja', 'Caja'], ['esfera', 'Esfera (caja redondeada)'], ['cilindro', 'Cilindro'], ['toro', 'Toro (rosco)'], ['plano', 'Plano (lámina)']] },
       { k: 'ancho', t: 'num', et: 'Ancho (X)', u: 'mm', min: 0.1, si: o => o.base === 'caja' || o.base === 'plano' },
       { k: 'fondo', t: 'num', et: 'Fondo (Y)', u: 'mm', min: 0.1, si: o => o.base === 'caja' || o.base === 'plano' },
       { k: 'alto', t: 'num', et: 'Alto (Z)', u: 'mm', min: 0.1, si: o => o.base === 'caja' || o.base === 'cilindro' },
@@ -2527,6 +2527,8 @@ function campoHTML(o, c) {
       return '<label class="fila chk"' + tip + '><input type="checkbox" data-k="' + c.k + '" data-t="bool"' + (v ? ' checked' : '') + '> ' + et + '</label>';
     case 'sel':
       return '<label class="fila"' + tip + '><span>' + et + '</span><select data-k="' + c.k + '">' + c.op.map(([a, b]) => '<option value="' + a + '"' + (a === v ? ' selected' : '') + '>' + esc(b) + '</option>').join('') + '</select></label>';
+    case 'selimg':
+      return '<div class="fila col"' + tip + '><span>' + et + '</span><div class="selimg">' + c.op.map(([a, b]) => '<button type="button" data-ki="' + c.k + '" data-v="' + a + '" class="' + (a === v ? 'activo' : '') + '" title="' + esc(b) + '"><img src="assets/miniaturas/' + c.img + '_' + a + '.jpg" alt="" onerror="this.style.visibility=\'hidden\'"><span>' + esc(b.replace(/\s*\(.*\)$/, '').split(' / ')[0]) + '</span></button>').join('') + '</div></div>';
     case 'color':
       return '<label class="fila"' + tip + '><span>' + et + '</span><input type="color" data-k="' + c.k + '" data-t="color" value="' + (v || colorActual(o)) + '"></label>';
     case 'vec3':
@@ -2578,6 +2580,7 @@ function enlazarCampos(cont, o) {
       cambio();
     });
   });
+  cont.querySelectorAll('[data-ki]').forEach(el => el.onclick = () => { if (getK(o, el.dataset.ki) === el.dataset.v) return; setK(o, el.dataset.ki, el.dataset.v); cambio(); });
   cont.querySelectorAll('[data-anade]').forEach(el => el.onchange = () => { if (!el.value) return; const k = el.dataset.anade; setK(o, k, (getK(o, k) || []).concat(el.value)); const b = opPorId(el.value); if (b) b.oculto = true; cambio(); });
   cont.querySelectorAll('[data-ord]').forEach(el => el.onclick = () => { const a = o.bocetos, i = +el.dataset.ord, j = i + +el.dataset.d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; cambio(); });
   cont.querySelectorAll('[data-quita]').forEach(el => el.onclick = () => { o.bocetos.splice(+el.dataset.quita, 1); cambio(); });
@@ -2799,7 +2802,10 @@ function exportar(formato) {
   if (!cs.length) { aviso('No hay cuerpos visibles para exportar'); return; }
   const nom = nombreArchivo(D.nombre);
   try {
-    if (formato === 'step') {
+    if (formato === 'sc' || formato === 'scjson') {
+      const n = exportarSolidcraft(formato === 'scjson');
+      aviso('SolidCraft guardado (' + n + ' cuerpo' + (n === 1 ? '' : 's') + ' como malla; con STEP se conservan las caras exactas)', 4000);
+    } else if (formato === 'step') {
       const b = cs.filter(c => c.tipo === 'brep');
       if (!b.length) { aviso('STEP solo guarda sólidos exactos; los cuerpos visibles son mallas (usa STL u OBJ)'); return; }
       descargar(nom + '.step', exportarSTEPB(b.map(c => c.forma)), 'model/step');
@@ -2826,6 +2832,94 @@ function cierreMenu(ev) { if (!ev.target.closest('.menu')) cerrarMenus(); }
 function cerrarMenus() { $$('.menu').forEach(m => m.remove()); document.removeEventListener('pointerdown', cierreMenu); }
 function tema(t) {
   document.documentElement.dataset.theme = t; lsSet('mol3d_tema', t); colores3D();
+}
+
+/* ===================== SOLIDCRAFT (.sc y JSON plano) =====================
+   El mismo formato que exporta Made-rebanadas: un componente con una importación de mallas
+   («mesh_import»), cada cuerpo con su nombre y su color. El .sc es un zip con el documento y cada malla
+   en un blob binario SCMESH01; el JSON plano lleva las mallas escritas dentro.
+   (Para conservar las caras exactas en SolidCraft, usa STEP: lo importa como operación base.) */
+const FORMATO_SOLIDCRAFT = 'solidcraft/58';
+function documentoSolidcraft(ps, nombre, archivo, blobs) {
+  const usados = new Set(), unico = n => { let m = n, k = 2; while (usados.has(m)) m = `${n} (${k++})`; usados.add(m); return m; };
+  const rgb = h => [1, 3, 5].map(k => +(parseInt(h.slice(k, k + 2), 16) / 255).toFixed(4));
+  const meshes = ps.map((p, i) => {
+    const m = { name: unico(p.nombre), positions: blobs ? [] : p.pos, triangles: blobs ? [] : p.tri, color: rgb(p.color) };
+    if (blobs) m.mesh_blob = blobs[i];
+    return m;
+  });
+  return {
+    components: [{ id: 1, identification_color_index: 0, name: nombre, parent: 0 }],
+    features: [{ body_names: meshes.map(m => m.name), component: 1, file: archivo, id: 3, inserted: true, meshes, name: nombre, suppressed: false, type: 'mesh_import' }],
+    format: FORMATO_SOLIDCRAFT, name: nombre, next_component_color_index: 1, next_id: 4,
+    occurrences: [{ component: 1, grounded: true, id: 2, name: nombre + ':1', parent: 0, transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] }],
+    params: [], units: 'mm',
+  };
+}
+// SHA-256 (los blobs del .sc se llaman por el hash de su contenido)
+function sha256(bytes) {
+  const K = new Uint32Array([0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
+  const H = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  const n = bytes.length, total = Math.ceil((n + 9) / 64) * 64, m = new Uint8Array(total); m.set(bytes); m[n] = 0x80;
+  const dv = new DataView(m.buffer); dv.setUint32(total - 8, Math.floor(n / 0x20000000)); dv.setUint32(total - 4, (n * 8) >>> 0);
+  const W = new Uint32Array(64), r = (x, k) => (x >>> k) | (x << (32 - k));
+  for (let o = 0; o < total; o += 64) {
+    for (let t = 0; t < 16; t++) W[t] = dv.getUint32(o + t * 4);
+    for (let t = 16; t < 64; t++) { const a = W[t - 15], b = W[t - 2]; W[t] = (W[t - 16] + (r(a, 7) ^ r(a, 18) ^ (a >>> 3)) + W[t - 7] + (r(b, 17) ^ r(b, 19) ^ (b >>> 10))) >>> 0; }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let t = 0; t < 64; t++) {
+      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[t] + W[t]) >>> 0, t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    H[0] += a; H[1] += b; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += h;
+  }
+  return [...H].map(v => v.toString(16).padStart(8, '0')).join('');
+}
+const TABLA_CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = TABLA_CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+// zip sin comprimir (método «store»), nombres en UTF-8
+function zipSinComprimir(entradas) {
+  const enc = new TextEncoder(), partes = [], centrales = []; let off = 0;
+  entradas.forEach(({ nombre, datos }) => {
+    const nb = enc.encode(nombre), crc = crc32(datos), L = new DataView(new ArrayBuffer(30));
+    L.setUint32(0, 0x04034b50, true); L.setUint16(4, 20, true); L.setUint16(6, 0x0800, true); L.setUint16(8, 0, true); L.setUint16(10, 0, true); L.setUint16(12, 0x21, true);
+    L.setUint32(14, crc, true); L.setUint32(18, datos.length, true); L.setUint32(22, datos.length, true); L.setUint16(26, nb.length, true); L.setUint16(28, 0, true);
+    const C = new DataView(new ArrayBuffer(46));
+    C.setUint32(0, 0x02014b50, true); C.setUint16(4, 20, true); C.setUint16(6, 20, true); C.setUint16(8, 0x0800, true); C.setUint16(10, 0, true); C.setUint16(12, 0, true); C.setUint16(14, 0x21, true);
+    C.setUint32(16, crc, true); C.setUint32(20, datos.length, true); C.setUint32(24, datos.length, true); C.setUint16(28, nb.length, true); C.setUint32(42, off, true);
+    partes.push(new Uint8Array(L.buffer), nb, datos); centrales.push(new Uint8Array(C.buffer), nb);
+    off += 30 + nb.length + datos.length;
+  });
+  const tamC = centrales.reduce((a, b) => a + b.length, 0), E = new DataView(new ArrayBuffer(22));
+  E.setUint32(0, 0x06054b50, true); E.setUint16(8, entradas.length, true); E.setUint16(10, entradas.length, true); E.setUint32(12, tamC, true); E.setUint32(16, off, true);
+  return new Blob([...partes, ...centrales, new Uint8Array(E.buffer)], { type: 'application/zip' });
+}
+// malla en el binario SCMESH01: cabecera, nº de coordenadas y de índices (u64), coordenadas f64 e índices u32
+function blobSCMESH(pos, tri) {
+  const buf = new ArrayBuffer(8 + 16 + pos.length * 8 + tri.length * 4), dv = new DataView(buf), u8 = new Uint8Array(buf);
+  u8.set(new TextEncoder().encode('SCMESH01'), 0);
+  dv.setUint32(8, pos.length, true); dv.setUint32(12, 0, true); dv.setUint32(16, tri.length, true); dv.setUint32(20, 0, true);
+  let o = 24; pos.forEach(v => { dv.setFloat64(o, v, true); o += 8; }); tri.forEach(v => { dv.setUint32(o, v, true); o += 4; });
+  return u8;
+}
+function exportarSolidcraft(plano) {
+  const cs = cuerposVisibles();
+  const q = v => Math.round(v * 1e4) / 1e4;
+  const ps = cs.map(c => {
+    const m = mallaCuerpo(c, true);
+    return { nombre: (opPorId(c.id) || {}).nombre || c.id, color: /^#[0-9a-f]{6}$/i.test(c.color || '') ? c.color : '#c9a27a', pos: Array.from(m.pos, q), tri: Array.from(m.idx) };
+  }).filter(p => p.tri.length);
+  const base = nombreArchivo(D.nombre), nombre = D.nombre || 'Mol3D';
+  if (plano) { descargar(base + '.json', JSON.stringify(documentoSolidcraft(ps, nombre, base + '.json')), 'application/json'); return ps.length; }
+  const enc = new TextEncoder(), blobs = [], datos = new Map();
+  ps.forEach(p => { const b = blobSCMESH(p.pos, p.tri), ruta = 'blobs/' + sha256(b) + '.mesh'; blobs.push(ruta); datos.set(ruta, b); });
+  const doc = documentoSolidcraft(ps, nombre, base + '.sc', blobs);
+  descargar(base + '.sc', zipSinComprimir([
+    { nombre: 'container.json', datos: enc.encode(JSON.stringify({ format: 'solidcraft-container/1' })) },
+    { nombre: 'document.json', datos: enc.encode(JSON.stringify(doc)) },
+    ...[...datos.entries()].map(([n, d]) => ({ nombre: n, datos: d })),
+  ]));
+  return ps.length;
 }
 
 /* ===================== EJEMPLOS ===================== */
@@ -2922,7 +3016,7 @@ function dialogoInicio(primera) {
   if (primera && auto) { try { const a = JSON.parse(auto); if (a.operaciones && a.operaciones.length) rec = '<button class="tarjeta recuperar" id="iRecuperar"><span class="ic">↺</span><b>Seguir con lo último</b><span>«' + esc(a.nombre) + '», ' + a.operaciones.length + ' operaciones</span></button>'; } catch (e) { /* nada */ } }
   const m = dialogo(primera ? 'Mol3D — modelador 3D con historial' : 'Ejemplos', '<p class="nota">Cada modelo guarda su historial de operaciones: puedes volver a cualquier boceto o curva, mover sus puntos y todo lo que viene después se recalcula.</p>' +
     '<div class="tarjetas">' + rec + (primera ? '<button class="tarjeta" id="iVacio"><span class="ic">＋</span><b>Empezar vacío</b><span>Añade un boceto o una primitiva</span></button>' : '') +
-    EJEMPLOS.map((e, i) => '<button class="tarjeta" data-ej="' + i + '"><span class="ic">' + e.icono + '</span><b>' + esc(e.nombre) + '</b><span>' + esc(e.txt) + '</span></button>').join('') + '</div>', true);
+    EJEMPLOS.map((e, i) => '<button class="tarjeta con-img" data-ej="' + i + '"><img class="mini" src="assets/miniaturas/ej_' + i + '.jpg" alt="" onerror="this.remove()"><b><span class="ic-mini">' + e.icono + '</span> ' + esc(e.nombre) + '</b><span>' + esc(e.txt) + '</span></button>').join('') + '</div>', true);
   m.querySelectorAll('[data-ej]').forEach(b => b.onclick = () => { cerrarDialogo(); cargarEjemplo(+b.dataset.ej); });
   const v = $('#iVacio'); if (v) v.onclick = () => cerrarDialogo();
   const r = $('#iRecuperar'); if (r) r.onclick = () => { cerrarDialogo(); try { cargarDocumento(JSON.parse(auto)); guardarPaso(); actualizarTodo(); camara('encuadrar'); } catch (e) { aviso('No se ha podido recuperar'); } };
@@ -2942,7 +3036,10 @@ function enlazarBarra() {
   $('#bExportar').onclick = ev => menu(ev.currentTarget, [
     { txt: '🧊 STL (impresión 3D, mallas)', fn: () => exportar('stl'), titulo: 'Todos los cuerpos visibles en un STL binario (mm)' },
     { txt: '🧊 OBJ (Blender y otros)', fn: () => exportar('obj') },
-    { txt: '📐 STEP (CAD: Fusion, FreeCAD, SolidWorks)', fn: () => exportar('step'), titulo: 'Solo los sólidos exactos; las mallas no van en el STEP' },
+    { txt: '📐 STEP (CAD: Fusion, FreeCAD, SolidWorks, SolidCraft)', fn: () => exportar('step'), titulo: 'Solo los sólidos exactos, con sus caras exactas; las mallas no van en el STEP' },
+    '-',
+    { txt: '◆ SolidCraft (.sc)', fn: () => exportar('sc'), titulo: 'El diseño listo para abrir en SolidCraft: cada cuerpo con su nombre y color (como malla)' },
+    { txt: '◆ SolidCraft (JSON plano)', fn: () => exportar('scjson'), titulo: 'El mismo documento de SolidCraft en texto, con las mallas dentro' },
   ]);
   $('#bImagen').onclick = imagenPNG;
   $('#bTema').onclick = () => tema(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
