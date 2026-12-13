@@ -271,12 +271,11 @@ const TIPOS = {
       const c = cuerpo(ctx, o.cuerpo);
       if (c.tipo !== 'brep') throw new Error('el vaciado solo funciona en sólidos exactos');
       if (!o.caras.length) throw new Error('elige al menos una cara para abrir');
-      const oc = K.oc, lista = carasB(c.forma), diag = cajaB(c.forma).diag;
+      const oc = K.oc, lista = carasB(c.forma), cj = cajaB(c.forma), diag = cj.diag;
       const l = new oc.NCollection_List_TopoDS_Shape(); let n = 0;
       for (const g of o.caras) {
-        let mejor = null, dm = Infinity;
-        lista.forEach(f => { const d = v3.dist(f.centro, g); if (d < dm) { dm = d; mejor = f; } });
-        if (mejor && dm < diag * 0.08) { l.Append(mejor.cara); n++; } else ctx.aviso('Una cara elegida ya no existe');
+        const i = buscarCara(lista, g, diag * 0.08, cj);
+        if (i >= 0) { l.Append(lista[i].cara); n++; } else ctx.aviso('Una cara elegida ya no existe');
       }
       if (!n) throw new Error('no se encuentran las caras elegidas');
       const t = new oc.BRepOffsetAPI_MakeThickSolid();
@@ -535,7 +534,7 @@ function aristasOp(o, ctx, tipo) {
   if (o.todas) sel = lista;
   else {
     if (!o.aristas.length) throw new Error('elige las aristas (botón «Elegir aristas»)');
-    const b = buscarAristas(lista, o.aristas, Math.max(0.05, diag * 0.03));
+    const b = buscarAristas(lista, o.aristas, Math.max(0.05, diag * 0.03), cajaB(c.forma));
     sel = b.aristas;
     if (b.perdidas.length) ctx.aviso(b.perdidas.length + ' arista(s) elegida(s) ya no existen tras los cambios');
     if (!sel.length) throw new Error('no se encuentra ninguna de las aristas elegidas');

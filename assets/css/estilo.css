@@ -174,3 +174,16 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .mc-ventana{position:fixed;inset:0;z-index:90;background:var(--fondo);display:flex;flex-direction:column}
 .mc-ventana iframe{flex:1;border:0;width:100%;height:100%;background:#fff}
 .mc-carga{position:absolute;left:50%;top:40%;transform:translateX(-50%);color:var(--suave);font-size:15px}
+/* variables */
+.mini-h{margin-left:auto;padding:1px 7px;font-size:11px;text-transform:none;letter-spacing:0}
+.tabla-vars{width:100%;border-collapse:collapse;font-size:12px}
+.tabla-vars td,.tabla-vars th{padding:2px 4px;border-bottom:1px solid var(--borde);text-align:left}
+.tabla-vars .nv{font-weight:600;color:var(--acento)}
+.tabla-vars .ev{color:var(--suave);max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabla-vars .vv{text-align:right;font-variant-numeric:tabular-nums}
+.tabla-vars.edit input{width:100%}
+.tabla-vars.edit td:nth-child(3){min-width:120px;font-size:11px}
+.rojo{color:var(--peligro)}
+input.con-expr{color:var(--acento);font-style:italic;background:var(--acento2)}
+input.mal{border-color:var(--peligro)}
+#variables{max-height:140px;overflow:auto}

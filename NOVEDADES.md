@@ -1,5 +1,11 @@
 # Novedades de Mol3D
 
+## v1.3 — Variables
+
+- **Variables** (panel de la izquierda, «𝑥 Editar»): medidas con nombre (`ancho = 80`, `taladro = ancho/4`) que se pueden usar en **cualquier campo numérico** y en las **coordenadas de los puntos del boceto**. Se admiten + − × ÷ ^ %, paréntesis, sin, cos, tan (grados), sqrt, abs, round, min, max y pi. Los campos con expresión se ven en cursiva azul.
+- Las aristas de los redondeos y chaflanes y las caras del vaciado se guardan también por su **posición relativa en el cuerpo**: siguen encontrándose aunque la pieza cambie mucho de medida.
+- El ejemplo «Pieza mecanizada» está hecho con variables: cambia `ancho` o `grueso` y la placa, los taladros, la cajera y los redondeos se ajustan.
+
 ## v1.2 — MUEBLECAD 2D dentro de Mol3D
 
 - **Editar un boceto en MUEBLECAD 2D** (botón «▱ Editar en MUEBLECAD 2D» del boceto o «▱ MUEBLECAD» de la barra azul): se abre encima con todas sus herramientas (cotas que cambian la medida, recortar, desfase, empalme, chaflán, alargar, imanes, DXF…). Al pulsar «✓ Usar en Mol3D» las curvas vuelven al boceto y el modelo se recalcula. El dibujo de MUEBLECAD (con sus cotas) se guarda dentro del boceto y se recupera al volver a abrirlo, mientras no se cambien las curvas en Mol3D.

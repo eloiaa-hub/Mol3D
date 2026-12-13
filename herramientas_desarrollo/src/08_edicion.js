@@ -128,10 +128,10 @@ function edicionAristas(o) {
   if (!c || c.tipo !== 'brep') { G.tc.detach(); return; }
   if (!ED.aristasCache || ED.aristasCache.forma !== c.forma) {
     const diag = cajaB(c.forma).diag;
-    ED.aristasCache = { forma: c.forma, lista: aristasB(c.forma, diag * 0.002), diag };
+    ED.aristasCache = { forma: c.forma, lista: aristasB(c.forma, diag * 0.002), diag, cj: cajaB(c.forma) };
   }
-  const { lista, diag } = ED.aristasCache;
-  const sel = o.todas ? lista : buscarAristas(lista, o.aristas, Math.max(0.05, diag * 0.03)).aristas;
+  const { lista, diag, cj } = ED.aristasCache;
+  const sel = o.todas ? lista : buscarAristas(lista, o.aristas, Math.max(0.05, diag * 0.03), cj).aristas;
   lista.forEach(a => G.edicion.add(lineaDe(a.pts, sel.includes(a) ? 0xff7a00 : 0x1f6fd1, sel.includes(a) ? 1 : 0.55, false, sel.includes(a))));
   G.tc.detach();
 }
@@ -142,12 +142,12 @@ function edicionCaras(o) {
     const tol = tolMalla(c.forma, false), m = mallaB(c.forma, tol, 0.3), caras = carasB(c.forma);
     const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(m.pos, 3)); geo.setIndex(new T.BufferAttribute(m.idx, 1));
     const pick = new T.Mesh(geo, new T.MeshBasicMaterial({ visible: false, side: T.DoubleSide }));
-    ED.carasCache = { forma: c.forma, m, caras, pick, diag: cajaPos(m.pos).diag };
+    ED.carasCache = { forma: c.forma, m, caras, pick, diag: cajaPos(m.pos).diag, cj: cajaPos(m.pos) };
   }
-  const { m, caras, diag } = ED.carasCache;
+  const { m, caras, diag, cj } = ED.carasCache;
   G.edicion.add(ED.carasCache.pick);
   const elegidas = new Set();
-  o.caras.forEach(g => { let mj = -1, dm = Infinity; caras.forEach((f, i) => { const d = v3.dist(f.centro, g); if (d < dm) { dm = d; mj = i; } }); if (mj >= 0 && dm < diag * 0.08) elegidas.add(mj); });
+  o.caras.forEach(g => { const i = buscarCara(caras, g, diag * 0.08, cj); if (i >= 0) elegidas.add(i); });
   const ix = [];
   elegidas.forEach(fi => { const gr = m.grupos[fi]; if (gr) for (let k = gr.inicio; k < gr.inicio + gr.cuenta; k++) ix.push(m.idx[k]); });
   if (ix.length) {
@@ -256,6 +256,7 @@ function movimientoVista(ev) {
     // el centro del círculo arrastra también el punto del radio
     if (c.tipo === 'circulo' && ED.arrastre.pi === 0) { const d = [q[0] - ant[0], q[1] - ant[1]]; c.pts[1] = [c.pts[1][0] + d[0], c.pts[1][1] + d[1]]; }
     c.pts[ED.arrastre.pi] = q; ED.arrastre.movido = true;
+    if (o.expr) { const b = 'curvas.' + ED.arrastre.ci + '.pts.' + ED.arrastre.pi + '.'; delete o.expr[b + '0']; delete o.expr[b + '1']; }
     cambioVivo();
   } else if (ED.dibujo) {
     actualizarDibujo(q); cambioVivo();
@@ -305,10 +306,11 @@ function clicVista(ev) {
     const m = posRaton(ev); let mejor = null, dm = 9;
     ED.aristasCache.lista.forEach(a => { const d = distPantallaPolilinea(m, a.pts).d; if (d < dm) { dm = d; mejor = a; } });
     if (!mejor) return;
-    if (o.todas) { o.todas = false; o.aristas = ED.aristasCache.lista.map(a => a.medio); }
+    const cj = ED.aristasCache.cj;
+    if (o.todas) { o.todas = false; o.aristas = ED.aristasCache.lista.map(a => guardarPto(a.medio, cj)); }
     const tol = Math.max(0.05, ED.aristasCache.diag * 0.03);
-    const k = o.aristas.findIndex(g => distPuntoPolilinea(g, mejor.pts) <= tol);
-    if (k >= 0) o.aristas.splice(k, 1); else o.aristas.push(mejor.medio.map(v => +v.toFixed(4)));
+    const k = o.aristas.findIndex(g => distPuntoPolilinea(ptoGuardado(g), mejor.pts) <= tol || (g.r && distPuntoPolilinea(desdeRel(g.r, cj), mejor.pts) <= tol));
+    if (k >= 0) o.aristas.splice(k, 1); else o.aristas.push(guardarPto(mejor.medio, cj));
     guardarPaso(); actualizarTodo();
   } else if (te === 'caras') {
     if (!ED.carasCache) return;
@@ -317,8 +319,8 @@ function clicVista(ev) {
     const t3 = hit.faceIndex * 3, gi = ED.carasCache.m.grupos.findIndex(g => t3 >= g.inicio && t3 < g.inicio + g.cuenta);
     const f = ED.carasCache.caras[gi]; if (!f) return;
     const diag = ED.carasCache.diag;
-    const k = o.caras.findIndex(g => v3.dist(g, f.centro) < diag * 0.01);
-    if (k >= 0) o.caras.splice(k, 1); else o.caras.push(f.centro.map(v => +v.toFixed(4)));
+    const k = o.caras.findIndex(g => buscarCara([f], g, diag * 0.01, ED.carasCache.cj) === 0);
+    if (k >= 0) o.caras.splice(k, 1); else o.caras.push(guardarPto(f.centro, ED.carasCache.cj));
     guardarPaso(); actualizarTodo();
   }
 }
@@ -433,6 +435,7 @@ function insertarPunto(ev, curvas, ctrl3d, q) {
   if (c.pesos) c.pesos.splice(mejor.seg + 1, 0, 1);
   if (c.combas) c.combas.splice(mejor.seg + 1, 0, 0);
   delete c.nudos;
+  if (curvas === (opPorId(UI.edita) || {}).curvas) quitarExprCurvas(opPorId(UI.edita), mejor.ci, false);
   if (c.suaves) c.suaves.splice(mejor.seg + 1, 0, c.tipo === 'polilinea' && !!(c.suaves[mejor.seg] && c.suaves[(mejor.seg + 2) % c.suaves.length]));
   UI.curva = mejor.ci; UI.punto = mejor.seg + 1;
   guardarPaso(); actualizarTodo();
@@ -503,8 +506,8 @@ function teclaVista(ev) {
     if (te === 'boceto' && UI.curva >= 0) {
       const c = o.curvas[UI.curva];
       const min = (CURVAS[c.tipo] || {}).min || 2;
-      if (UI.punto >= 0 && c.pts.length > min && c.tipo !== 'circulo' && c.tipo !== 'arco') { c.pts.splice(UI.punto, 1); if (c.pesos) c.pesos.splice(UI.punto, 1); if (c.suaves) c.suaves.splice(UI.punto, 1); if (c.combas) c.combas.splice(UI.punto, 1); delete c.nudos; UI.punto = Math.min(UI.punto, c.pts.length - 1); }
-      else { o.curvas.splice(UI.curva, 1); UI.curva = -1; UI.punto = -1; }
+      if (UI.punto >= 0 && c.pts.length > min && c.tipo !== 'circulo' && c.tipo !== 'arco') { c.pts.splice(UI.punto, 1); if (c.pesos) c.pesos.splice(UI.punto, 1); if (c.suaves) c.suaves.splice(UI.punto, 1); if (c.combas) c.combas.splice(UI.punto, 1); delete c.nudos; quitarExprCurvas(o, UI.curva, false); UI.punto = Math.min(UI.punto, c.pts.length - 1); }
+      else { o.curvas.splice(UI.curva, 1); quitarExprCurvas(o, UI.curva, true); UI.curva = -1; UI.punto = -1; }
       guardarPaso(); actualizarTodo();
     } else if (te === 'puntos' && UI.punto >= 0 && o.pts.length > 2) { o.pts.splice(UI.punto, 1); UI.punto = -1; guardarPaso(); actualizarTodo(); }
     else if (te === 'sdf' && UI.elemento >= 0 && o.elementos.length > 1) { o.elementos.splice(UI.elemento, 1); UI.elemento = -1; guardarPaso(); actualizarTodo(); }

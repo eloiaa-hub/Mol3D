@@ -7,18 +7,21 @@ const EJEMPLOS = [
       op('boceto', 'b1', 'Perfil del jarrón', { oculto: true, plano: { base: 'XZ', desfase: 0, giro: 0 }, curvas: [
         { tipo: 'polilinea', cerrada: true, pts: [[0, 0], [32, 0], [46, 38], [40, 72], [22, 102], [27, 128], [0, 128]], suaves: [false, false, true, true, true, false, false] }] }),
       op('revolucion', 'r1', 'Torneado', { boceto: 'b1', eje: 'Y', angulo: 360, color: '#5f9bd0' }),
-      op('vaciado', 'v1', 'Hueco', { cuerpo: 'r1', grosor: 2.5, caras: [[0, 0, 128]] }),
+      op('vaciado', 'v1', 'Hueco', { cuerpo: 'r1', grosor: 2.5, caras: [{ p: [0, 0, 128], r: [0.5, 0.5, 1] }] }),
     ] },
-  { nombre: 'Pieza mecanizada', icono: '⚙', txt: 'Caja, agujeros pasantes y cajeado con extrusiones que restan, y redondeo de las cuatro aristas verticales.',
+  { nombre: 'Pieza mecanizada', icono: '⚙', txt: 'Placa con taladros, cajera y esquinas redondas, toda definida con variables: cambia «ancho» o «grueso» y la pieza se ajusta.',
+    variables: [{ nombre: 'ancho', expr: '80', nota: 'Largo de la pieza (X)' }, { nombre: 'fondo', expr: '50', nota: 'Fondo (Y)' }, { nombre: 'grueso', expr: '15', nota: 'Grueso de la placa' },
+      { nombre: 'taladro', expr: '12', nota: 'Diámetro de los taladros' }, { nombre: 'margen', expr: '13', nota: 'Del centro del taladro al borde' }, { nombre: 'radio', expr: '8', nota: 'Redondeo de las esquinas' }],
     doc: () => [
-      op('primitiva', 'p1', 'Base', { forma: 'caja', ancho: 80, fondo: 50, alto: 15, apoyo: 'base', color: '#a9b4c0' }),
+      op('primitiva', 'p1', 'Base', { forma: 'caja', ancho: 80, fondo: 50, alto: 15, apoyo: 'base', color: '#a9b4c0', expr: { ancho: 'ancho', fondo: 'fondo', alto: 'grueso' } }),
       op('boceto', 'b1', 'Agujeros', { oculto: true, plano: { base: 'XY', desfase: 15, giro: 0 }, curvas: [
-        { tipo: 'circulo', pts: [[-27, 0], [-21, 0]] }, { tipo: 'circulo', pts: [[27, 0], [33, 0]] }] }),
-      op('extrusion', 'e1', 'Taladros', { boceto: 'b1', distancia: 15, sentido: 'inverso', op: 'restar', objetivo: 'p1' }),
+        { tipo: 'circulo', pts: [[-27, 0], [-21, 0]] }, { tipo: 'circulo', pts: [[27, 0], [33, 0]] }],
+        expr: { 'plano.desfase': 'grueso', 'curvas.0.pts.0.0': '-(ancho/2 - margen)', 'curvas.0.pts.1.0': '-(ancho/2 - margen) + taladro/2', 'curvas.1.pts.0.0': 'ancho/2 - margen', 'curvas.1.pts.1.0': 'ancho/2 - margen + taladro/2' } }),
+      op('extrusion', 'e1', 'Taladros', { boceto: 'b1', distancia: 15, sentido: 'inverso', op: 'restar', objetivo: 'p1', expr: { distancia: 'grueso' } }),
       op('boceto', 'b2', 'Cajeado', { oculto: true, plano: { base: 'XY', desfase: 15, giro: 0 }, curvas: [
-        { tipo: 'polilinea', cerrada: true, pts: [[-12, -14], [12, -14], [12, 14], [-12, 14]] }] }),
-      op('extrusion', 'e2', 'Cajera', { boceto: 'b2', distancia: 6, sentido: 'inverso', op: 'restar', objetivo: 'p1' }),
-      op('redondeo', 'f1', 'Esquinas redondas', { cuerpo: 'p1', radio: 8, aristas: [[40, 25, 7.5], [-40, 25, 7.5], [40, -25, 7.5], [-40, -25, 7.5]] }),
+        { tipo: 'polilinea', cerrada: true, pts: [[-12, -14], [12, -14], [12, 14], [-12, 14]] }], expr: { 'plano.desfase': 'grueso' } }),
+      op('extrusion', 'e2', 'Cajera', { boceto: 'b2', distancia: 6, sentido: 'inverso', op: 'restar', objetivo: 'p1', expr: { distancia: 'grueso*0.4' } }),
+      op('redondeo', 'f1', 'Esquinas redondas', { cuerpo: 'p1', radio: 8, aristas: [{ p: [40, 25, 7.5], r: [1, 1, 0.5] }, { p: [-40, 25, 7.5], r: [0, 1, 0.5] }, { p: [40, -25, 7.5], r: [1, 0, 0.5] }, { p: [-40, -25, 7.5], r: [0, 0, 0.5] }], expr: { radio: 'radio' } }),
     ] },
   { nombre: 'Lámpara (loft torcido)', icono: '⧉', txt: 'Tres perfiles a distinta altura unidos con un loft (círculo, estrella de spline y círculo) y torcidos 60°.',
     doc: () => {
@@ -71,7 +74,7 @@ const EJEMPLOS = [
 function cargarEjemplo(i) {
   const e = EJEMPLOS[i];
   salirEdicion(true);
-  cargarDocumento({ nombre: e.nombre, operaciones: e.doc() });
+  cargarDocumento({ nombre: e.nombre, operaciones: e.doc(), variables: clonar(e.variables || []) });
   guardarPaso(); UI.sucio = false;
   actualizarTodo(); camara('encuadrar');
 }
@@ -126,6 +129,7 @@ function enlazarBarra() {
     { txt: '◆ SolidCraft (JSON plano)', fn: () => exportar('scjson'), titulo: 'El mismo documento de SolidCraft en texto, con las mallas dentro' },
   ]);
   $('#bImagen').onclick = imagenPNG;
+  $('#bVars').onclick = dialogoVariables;
   $('#bHerr').onclick = ev => menu(ev.currentTarget, menuHerramientas());
   $('#bTema').onclick = () => tema(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   $('#bAyuda').onclick = () => window.open('ayuda/manual.html', '_blank');

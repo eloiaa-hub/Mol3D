@@ -1,7 +1,7 @@
 
 /* ===================== DOCUMENTO E HISTORIAL ===================== */
 function documentoNuevo() {
-  return { app: 'Mol3D', version: 1, versionPrograma: VERSION, nombre: 'Modelo', operaciones: [], fin: null, unidades: 'mm' };
+  return { app: 'Mol3D', version: 1, versionPrograma: VERSION, nombre: 'Modelo', operaciones: [], fin: null, unidades: 'mm', variables: [] };
 }
 const finActivo = () => D.fin == null ? D.operaciones.length : clamp(D.fin, 0, D.operaciones.length);
 const opPorId = id => D.operaciones.find(o => o.id === id);
@@ -14,9 +14,10 @@ function contextoVacio() { return { cuerpos: new Map(), datos: new Map() }; }
 function claveOp(o) { const c = Object.assign({}, o); delete c.nombre; delete c.oculto; delete c.color; return JSON.stringify(c) + '|' + (o.color || ''); }
 function regenerar(rapido) {
   const t0 = performance.now();
+  const errExpr = resolverExpresiones();
   const ops = D.operaciones, fin = finActivo();
   let k = 0;
-  while (k < fin && k < CACHE.claves.length && CACHE.claves[k] === claveOp(ops[k]) + (ops[k].nombre || '')) k++;
+  while (k < fin && k < CACHE.claves.length && CACHE.claves[k] === claveOp(ops[k]) + (ops[k].nombre || '') && !errExpr[ops[k].id] && !(CACHE.res[ops[k].id] || {}).errExpr) k++;
   CACHE.claves.length = k; CACHE.estados.length = k;
   const base = k ? CACHE.estados[k - 1] : contextoVacio();
   const ctx = { cuerpos: new Map(base.cuerpos), datos: new Map(base.datos), flecha: 0.05 };
@@ -24,7 +25,8 @@ function regenerar(rapido) {
     const o = ops[i], res = { avisos: [], error: null, guia: null, ms: 0 };
     const ti = performance.now();
     ctx.aviso = m => { if (!res.avisos.includes(m)) res.avisos.push(m); };
-    if (!o.suprimida) {
+    if (errExpr[o.id] && !o.suprimida) { res.error = errExpr[o.id]; res.errExpr = true; }
+    else if (!o.suprimida) {
       try {
         const r = TIPOS[o.tipo].evaluar(o, ctx);
         if (r && r.guia) res.guia = r.guia;
@@ -159,6 +161,7 @@ function guardarProyecto() {
 function cargarDocumento(obj) {
   if (!obj || !Array.isArray(obj.operaciones)) throw new Error('no es un proyecto de Mol3D');
   D = Object.assign(documentoNuevo(), obj);
+  if (!Array.isArray(D.variables)) D.variables = [];
   // compatibilidad: completar parámetros nuevos con los valores por defecto
   D.operaciones.forEach(o => { if (TIPOS[o.tipo]) { const def = TIPOS[o.tipo].nuevo(); for (const k in def) if (!(k in o)) o[k] = def[k]; } });
   D.operaciones = D.operaciones.filter(o => TIPOS[o.tipo]);

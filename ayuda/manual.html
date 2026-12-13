@@ -50,7 +50,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 
 <header class="port">
   <h1>Mol3D</h1>
-  <p>Manual de uso · versión 1.2 · Modelador 3D con historial de operaciones, sin internet · Por Eloi A.A.</p>
+  <p>Manual de uso · versión 1.3 · Modelador 3D con historial de operaciones, sin internet · Por Eloi A.A.</p>
 </header>
 
 <figure><img src="img/pantalla.jpg" alt="La pantalla de Mol3D con el jarrón de ejemplo"></figure>
@@ -60,6 +60,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
   <a href="#abrir">2. Abrir el programa</a><br>
   <a href="#pantalla">3. La pantalla</a><br>
   <a href="#idea">4. La idea: el historial</a><br>
+  <a href="#variables">4b. Variables</a><br>
   <a href="#boceto">5. Bocetos</a><br>
   <a href="#curvas">6. Tipos de curva</a><br>
   <a href="#curva3d">7. Curvas 3D y hélices</a><br>
@@ -112,6 +113,14 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 </ol>
 <p>Si abres el boceto (doble clic en su fila) y arrastras un punto del perfil, el jarrón cambia de forma <b>mientras arrastras</b>, y sigue hueco, porque el vaciado se vuelve a aplicar sobre la forma nueva. El programa guarda cada paso calculado: solo rehace desde la operación que ha cambiado, así que retocar algo del final es casi instantáneo.</p>
 <figure><img src="img/boceto.jpg" alt="Editando el perfil del jarrón"><figcaption>Editando el boceto: el punto naranja se está moviendo y el jarrón se recalcula</figcaption></figure>
+
+<h2 id="variables">4b. Variables</h2>
+<p>Las <b>variables</b> son medidas con nombre: <code>ancho = 80</code>, <code>grueso = 18</code>, <code>taladro = ancho/4</code>. Se crean con <b>𝑥 Editar</b> en el panel de la izquierda (nombre, expresión y una nota) y cada una puede usar las de encima.</p>
+<p>En <b>cualquier campo numérico</b> de Propiedades se puede escribir una expresión en lugar de un número: <code>ancho</code>, <code>ancho/2 - 5</code>, <code>grueso*2</code>. El campo se ve en cursiva azul y, al pasar el ratón, enseña el valor. También las <b>coordenadas de los puntos del boceto</b> admiten expresiones, así un taladro puede ir a <code>ancho/2 - margen</code> del centro. Al cambiar una variable se recalcula todo lo que la usa.</p>
+<p>Se admiten <code>+ - * / ^ %</code>, paréntesis, las funciones <code>sin cos tan</code> (en grados), <code>asin acos atan sqrt abs round floor ceil min max hypot</code> y la constante <code>pi</code>. Para volver a un número fijo, escribe el número.</p>
+<figure><img src="img/variables_dialogo.jpg" alt="Ventana de variables"><figcaption>El ejemplo «Pieza mecanizada» está hecho con variables</figcaption></figure>
+<div class="caja">Si arrastras con el ratón un punto que tenía una expresión, la expresión se quita (el punto pasa a tener su posición nueva). Al insertar o borrar puntos de una curva se quitan las expresiones de esa curva, porque van por la posición del punto.</div>
+<div class="caja taller">Familias de piezas: con una pieza bien hecha con variables, basta con cambiar 3 o 4 números para tener otra medida. Los redondeos y vaciados siguen en su sitio porque cada arista y cara elegida se recuerda también por su posición dentro del cuerpo (esquina, centro de una cara…).</div>
 
 <h2 id="boceto">5. Bocetos</h2>
 <p>Un <b>boceto</b> es un conjunto de curvas 2D en un plano. Al añadirlo se entra directamente a dibujar; para volver a editarlo: doble clic en su fila del historial, ✎, o «Editar en la vista» en Propiedades.</p>

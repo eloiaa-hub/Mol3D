@@ -358,14 +358,30 @@ function distPuntoPolilinea(p, pts) {
   return m;
 }
 // busca las aristas guardadas (por su punto medio) en el sólido actual
-function buscarAristas(lista, guardadas, tol) {
+// una arista o cara guardada: [x,y,z] (antiguo) o { p: [x,y,z], r: posición relativa en la caja del cuerpo (0…1) }
+const ptoGuardado = g => Array.isArray(g) ? g : g.p;
+const relEnCaja = (p, cj) => [0, 1, 2].map(k => (cj.max[k] - cj.min[k]) > 1e-9 ? (p[k] - cj.min[k]) / (cj.max[k] - cj.min[k]) : 0.5);
+const desdeRel = (r, cj) => [0, 1, 2].map(k => cj.min[k] + r[k] * (cj.max[k] - cj.min[k]));
+function guardarPto(p, cj) { return { p: p.map(v => +v.toFixed(4)), r: relEnCaja(p, cj).map(v => +v.toFixed(5)) }; }
+function buscarAristas(lista, guardadas, tol, cj) {
   const r = [], perdidas = [];
   for (const g of guardadas) {
     let mejor = null, dm = Infinity;
-    for (const a of lista) { const d = distPuntoPolilinea(g, a.pts); if (d < dm) { dm = d; mejor = a; } }
+    for (const a of lista) { const d = distPuntoPolilinea(ptoGuardado(g), a.pts); if (d < dm) { dm = d; mejor = a; } }
+    // si la pieza ha cambiado de medida, se busca por su posición relativa en la caja del cuerpo
+    if (!(mejor && dm <= tol) && cj && g.r) {
+      const q = desdeRel(g.r, cj); dm = Infinity;
+      for (const a of lista) { const d = distPuntoPolilinea(q, a.pts); if (d < dm) { dm = d; mejor = a; } }
+    }
     if (mejor && dm <= tol) { if (!r.includes(mejor)) r.push(mejor); } else perdidas.push(g);
   }
   return { aristas: r, perdidas };
+}
+function buscarCara(lista, g, tol, cj) {
+  const cerca = q => { let mj = -1, dm = Infinity; lista.forEach((f, i) => { const d = v3.dist(f.centro, q); if (d < dm) { dm = d; mj = i; } }); return dm < tol ? mj : -1; };
+  let i = cerca(ptoGuardado(g));
+  if (i < 0 && cj && g.r) i = cerca(desdeRel(g.r, cj));
+  return i;
 }
 function exportarSTEPB(formas) {
   const oc = K.oc, w = new oc.STEPControl_Writer();

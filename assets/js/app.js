@@ -9,7 +9,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
-const VERSION = '1.2';
+const VERSION = '1.3';
 const T = window.THREE;
 
 /* ===================== UTILIDADES ===================== */
@@ -513,14 +513,30 @@ function distPuntoPolilinea(p, pts) {
   return m;
 }
 // busca las aristas guardadas (por su punto medio) en el sólido actual
-function buscarAristas(lista, guardadas, tol) {
+// una arista o cara guardada: [x,y,z] (antiguo) o { p: [x,y,z], r: posición relativa en la caja del cuerpo (0…1) }
+const ptoGuardado = g => Array.isArray(g) ? g : g.p;
+const relEnCaja = (p, cj) => [0, 1, 2].map(k => (cj.max[k] - cj.min[k]) > 1e-9 ? (p[k] - cj.min[k]) / (cj.max[k] - cj.min[k]) : 0.5);
+const desdeRel = (r, cj) => [0, 1, 2].map(k => cj.min[k] + r[k] * (cj.max[k] - cj.min[k]));
+function guardarPto(p, cj) { return { p: p.map(v => +v.toFixed(4)), r: relEnCaja(p, cj).map(v => +v.toFixed(5)) }; }
+function buscarAristas(lista, guardadas, tol, cj) {
   const r = [], perdidas = [];
   for (const g of guardadas) {
     let mejor = null, dm = Infinity;
-    for (const a of lista) { const d = distPuntoPolilinea(g, a.pts); if (d < dm) { dm = d; mejor = a; } }
+    for (const a of lista) { const d = distPuntoPolilinea(ptoGuardado(g), a.pts); if (d < dm) { dm = d; mejor = a; } }
+    // si la pieza ha cambiado de medida, se busca por su posición relativa en la caja del cuerpo
+    if (!(mejor && dm <= tol) && cj && g.r) {
+      const q = desdeRel(g.r, cj); dm = Infinity;
+      for (const a of lista) { const d = distPuntoPolilinea(q, a.pts); if (d < dm) { dm = d; mejor = a; } }
+    }
     if (mejor && dm <= tol) { if (!r.includes(mejor)) r.push(mejor); } else perdidas.push(g);
   }
   return { aristas: r, perdidas };
+}
+function buscarCara(lista, g, tol, cj) {
+  const cerca = q => { let mj = -1, dm = Infinity; lista.forEach((f, i) => { const d = v3.dist(f.centro, q); if (d < dm) { dm = d; mj = i; } }); return dm < tol ? mj : -1; };
+  let i = cerca(ptoGuardado(g));
+  if (i < 0 && cj && g.r) i = cerca(desdeRel(g.r, cj));
+  return i;
 }
 function exportarSTEPB(formas) {
   const oc = K.oc, w = new oc.STEPControl_Writer();
@@ -1157,12 +1173,11 @@ const TIPOS = {
       const c = cuerpo(ctx, o.cuerpo);
       if (c.tipo !== 'brep') throw new Error('el vaciado solo funciona en sólidos exactos');
       if (!o.caras.length) throw new Error('elige al menos una cara para abrir');
-      const oc = K.oc, lista = carasB(c.forma), diag = cajaB(c.forma).diag;
+      const oc = K.oc, lista = carasB(c.forma), cj = cajaB(c.forma), diag = cj.diag;
       const l = new oc.NCollection_List_TopoDS_Shape(); let n = 0;
       for (const g of o.caras) {
-        let mejor = null, dm = Infinity;
-        lista.forEach(f => { const d = v3.dist(f.centro, g); if (d < dm) { dm = d; mejor = f; } });
-        if (mejor && dm < diag * 0.08) { l.Append(mejor.cara); n++; } else ctx.aviso('Una cara elegida ya no existe');
+        const i = buscarCara(lista, g, diag * 0.08, cj);
+        if (i >= 0) { l.Append(lista[i].cara); n++; } else ctx.aviso('Una cara elegida ya no existe');
       }
       if (!n) throw new Error('no se encuentran las caras elegidas');
       const t = new oc.BRepOffsetAPI_MakeThickSolid();
@@ -1421,7 +1436,7 @@ function aristasOp(o, ctx, tipo) {
   if (o.todas) sel = lista;
   else {
     if (!o.aristas.length) throw new Error('elige las aristas (botón «Elegir aristas»)');
-    const b = buscarAristas(lista, o.aristas, Math.max(0.05, diag * 0.03));
+    const b = buscarAristas(lista, o.aristas, Math.max(0.05, diag * 0.03), cajaB(c.forma));
     sel = b.aristas;
     if (b.perdidas.length) ctx.aviso(b.perdidas.length + ' arista(s) elegida(s) ya no existen tras los cambios');
     if (!sel.length) throw new Error('no se encuentra ninguna de las aristas elegidas');
@@ -1449,7 +1464,7 @@ function refsDe(o) {
 
 /* ===================== DOCUMENTO E HISTORIAL ===================== */
 function documentoNuevo() {
-  return { app: 'Mol3D', version: 1, versionPrograma: VERSION, nombre: 'Modelo', operaciones: [], fin: null, unidades: 'mm' };
+  return { app: 'Mol3D', version: 1, versionPrograma: VERSION, nombre: 'Modelo', operaciones: [], fin: null, unidades: 'mm', variables: [] };
 }
 const finActivo = () => D.fin == null ? D.operaciones.length : clamp(D.fin, 0, D.operaciones.length);
 const opPorId = id => D.operaciones.find(o => o.id === id);
@@ -1462,9 +1477,10 @@ function contextoVacio() { return { cuerpos: new Map(), datos: new Map() }; }
 function claveOp(o) { const c = Object.assign({}, o); delete c.nombre; delete c.oculto; delete c.color; return JSON.stringify(c) + '|' + (o.color || ''); }
 function regenerar(rapido) {
   const t0 = performance.now();
+  const errExpr = resolverExpresiones();
   const ops = D.operaciones, fin = finActivo();
   let k = 0;
-  while (k < fin && k < CACHE.claves.length && CACHE.claves[k] === claveOp(ops[k]) + (ops[k].nombre || '')) k++;
+  while (k < fin && k < CACHE.claves.length && CACHE.claves[k] === claveOp(ops[k]) + (ops[k].nombre || '') && !errExpr[ops[k].id] && !(CACHE.res[ops[k].id] || {}).errExpr) k++;
   CACHE.claves.length = k; CACHE.estados.length = k;
   const base = k ? CACHE.estados[k - 1] : contextoVacio();
   const ctx = { cuerpos: new Map(base.cuerpos), datos: new Map(base.datos), flecha: 0.05 };
@@ -1472,7 +1488,8 @@ function regenerar(rapido) {
     const o = ops[i], res = { avisos: [], error: null, guia: null, ms: 0 };
     const ti = performance.now();
     ctx.aviso = m => { if (!res.avisos.includes(m)) res.avisos.push(m); };
-    if (!o.suprimida) {
+    if (errExpr[o.id] && !o.suprimida) { res.error = errExpr[o.id]; res.errExpr = true; }
+    else if (!o.suprimida) {
       try {
         const r = TIPOS[o.tipo].evaluar(o, ctx);
         if (r && r.guia) res.guia = r.guia;
@@ -1607,6 +1624,7 @@ function guardarProyecto() {
 function cargarDocumento(obj) {
   if (!obj || !Array.isArray(obj.operaciones)) throw new Error('no es un proyecto de Mol3D');
   D = Object.assign(documentoNuevo(), obj);
+  if (!Array.isArray(D.variables)) D.variables = [];
   // compatibilidad: completar parámetros nuevos con los valores por defecto
   D.operaciones.forEach(o => { if (TIPOS[o.tipo]) { const def = TIPOS[o.tipo].nuevo(); for (const k in def) if (!(k in o)) o[k] = def[k]; } });
   D.operaciones = D.operaciones.filter(o => TIPOS[o.tipo]);
@@ -1621,6 +1639,113 @@ async function abrirProyecto() {
   if (!f) return;
   try { salirEdicion(true); cargarDocumento(JSON.parse(f.datos)); guardarPaso(); UI.sucio = false; actualizarTodo(); camara('encuadrar'); aviso('Abierto: ' + esc(f.nombre)); }
   catch (e) { aviso('No se puede abrir: ' + esc(e.message)); }
+}
+
+/* ===================== VARIABLES Y EXPRESIONES =====================
+   D.variables = [{ nombre, expr, nota }] — cada una puede usar las anteriores.
+   En cualquier campo numérico se puede escribir una expresión (ancho/2 + 5); se guarda en o.expr[campo]
+   y el valor calculado en el propio campo, así la caché del historial ve el cambio. */
+const FUNC_EXPR = { sin: x => Math.sin(rad(x)), cos: x => Math.cos(rad(x)), tan: x => Math.tan(rad(x)), asin: x => grados(Math.asin(x)), acos: x => grados(Math.acos(x)), atan: x => grados(Math.atan(x)),
+  sqrt: Math.sqrt, raiz: Math.sqrt, abs: Math.abs, round: Math.round, redondear: Math.round, floor: Math.floor, ceil: Math.ceil, min: Math.min, max: Math.max, hypot: Math.hypot };
+const CONST_EXPR = { pi: Math.PI, PI: Math.PI };
+// analizador descendente: + - * / % ^, paréntesis, funciones y variables (sin eval)
+function evaluarExpr(txt, vars) {
+  const s = String(txt).replace(/,/g, '.').trim();
+  let i = 0;
+  const err = m => { throw new Error(m); };
+  const esp = () => { while (i < s.length && /\s/.test(s[i])) i++; };
+  const ver = c => { esp(); return s[i] === c; };
+  function primario() {
+    esp();
+    if (s[i] === '(') { i++; const v = suma(); esp(); if (s[i] !== ')') err('falta un paréntesis «)»'); i++; return v; }
+    if (s[i] === '-') { i++; return -potencia(); }
+    if (s[i] === '+') { i++; return potencia(); }
+    const mn = /^(\d+\.?\d*|\.\d+)(e[-+]?\d+)?/i.exec(s.slice(i));
+    if (mn) { i += mn[0].length; return parseFloat(mn[0]); }
+    const mi = /^[A-Za-z_áéíóúñÁÉÍÓÚÑ][\wáéíóúñÁÉÍÓÚÑ]*/.exec(s.slice(i));
+    if (mi) {
+      i += mi[0].length; const n = mi[0];
+      if (ver('(')) {
+        i++; const args = [];
+        if (!ver(')')) { args.push(suma()); while (ver(',') || ver(';')) { i++; args.push(suma()); } }
+        esp(); if (s[i] !== ')') err('falta «)» en ' + n); i++;
+        const f = FUNC_EXPR[n.toLowerCase()]; if (!f) err('función desconocida: ' + n);
+        return f(...args);
+      }
+      if (vars && Object.prototype.hasOwnProperty.call(vars, n)) { if (!isFinite(vars[n])) err('la variable «' + n + '» tiene un error'); return vars[n]; }
+      if (CONST_EXPR[n] != null) return CONST_EXPR[n];
+      err('variable desconocida: ' + n);
+    }
+    err(i < s.length ? 'no se entiende «' + s.slice(i, i + 8) + '»' : 'expresión incompleta');
+  }
+  function potencia() { const b = primario(); if (ver('^')) { i++; return Math.pow(b, potencia()); } return b; }
+  function producto() { let v = potencia(); for (;;) { if (ver('*')) { i++; v *= potencia(); } else if (ver('/')) { i++; v /= potencia(); } else if (ver('%')) { i++; v %= potencia(); } else return v; } }
+  function suma() { let v = producto(); for (;;) { if (ver('+')) { i++; v += producto(); } else if (ver('-')) { i++; v -= producto(); } else return v; } }
+  if (!s) err('expresión vacía');
+  const v = suma(); esp();
+  if (i < s.length) err('sobra «' + s.slice(i, i + 8) + '»');
+  if (!isFinite(v)) err('el resultado no es un número');
+  return v;
+}
+const esNumeroSimple = t => /^\s*[-+]?(\d+[.,]?\d*|[.,]\d+)(e[-+]?\d+)?\s*$/i.test(String(t));
+function valoresVariables() {
+  const vars = {}, errores = {};
+  (D.variables || []).forEach(v => {
+    if (!v.nombre) return;
+    try { vars[v.nombre] = evaluarExpr(v.expr, vars); } catch (e) { errores[v.nombre] = e.message; vars[v.nombre] = NaN; }
+  });
+  return { vars, errores };
+}
+// calcula todas las expresiones de las operaciones; devuelve { idOp: mensaje de error }
+function resolverExpresiones() {
+  const { vars } = valoresVariables(), err = {};
+  for (const o of D.operaciones) {
+    if (!o.expr) continue;
+    for (const k in o.expr) {
+      try {
+        let v = evaluarExpr(o.expr[k], vars);
+        const campo = (TIPOS[o.tipo].campos || []).find(c => c.k === k.replace(/\.\d+$/, ''));
+        if (campo && campo.t === 'int') v = Math.round(v);
+        if (getK(o, k) !== v) setK(o, k, +v.toFixed(6));
+      } catch (e) { err[o.id] = 'Expresión de «' + k + '» (' + o.expr[k] + '): ' + e.message; }
+    }
+  }
+  return err;
+}
+function nombreVariableValido(n) { return /^[A-Za-z_áéíóúñÁÉÍÓÚÑ][\wáéíóúñÁÉÍÓÚÑ]*$/.test(n) && !FUNC_EXPR[n.toLowerCase()] && !CONST_EXPR[n]; }
+
+/* ----- panel de variables ----- */
+function pintarVariables() {
+  const cont = $('#variables'); if (!cont) return;
+  const lista = D.variables || [], { vars, errores } = valoresVariables();
+  $('#cuentaVars').textContent = lista.length;
+  cont.innerHTML = lista.length
+    ? '<table class="tabla-vars">' + lista.map(v => '<tr title="' + esc(v.nota || '') + '"><td class="nv">' + esc(v.nombre) + '</td><td class="ev">' + esc(v.expr) + '</td><td class="vv' + (errores[v.nombre] ? ' rojo' : '') + '">' + (errores[v.nombre] ? '⚠' : fmt(vars[v.nombre], 3)) + '</td></tr>').join('') + '</table>'
+    : '<p class="nota">Sin variables. Crea por ejemplo <code>ancho = 80</code> y escribe <code>ancho/2</code> en cualquier medida.</p>';
+}
+function dialogoVariables() {
+  const filas = () => (D.variables || []).map((v, i) => '<tr><td><input type="text" data-vn="' + i + '" value="' + esc(v.nombre) + '" placeholder="nombre"></td><td><input type="text" data-ve="' + i + '" value="' + esc(v.expr) + '" placeholder="80 o ancho/2"></td><td class="vv" data-vv="' + i + '"></td><td><input type="text" data-vt="' + i + '" value="' + esc(v.nota || '') + '" placeholder="nota"></td><td><button data-vq="' + i + '" title="Quitar">✕</button></td></tr>').join('');
+  const m = dialogo('𝑥 Variables', '<p class="nota">Medidas con nombre que se pueden usar en cualquier campo numérico: escribe <code>ancho</code>, <code>ancho/2</code> o <code>grosor*2 + 1</code>. Cada variable puede usar las de encima. Funciones: sin, cos, tan (en grados), sqrt, abs, round, min, max; y pi.</p>' +
+    '<table class="tabla-vars edit"><thead><tr><th>Nombre</th><th>Expresión</th><th>Valor</th><th>Nota</th><th></th></tr></thead><tbody id="vFilas"></tbody></table>' +
+    '<div class="col2"><button id="vNueva">+ Variable</button><button id="vAplicar" class="primario">✓ Aplicar</button></div><p class="nota" id="vMsg"></p>', true);
+  let copia = clonar(D.variables || []);
+  const pintar = () => {
+    const tb = $('#vFilas'); const guardado = D.variables; D.variables = copia; tb.innerHTML = filas(); const { vars, errores } = valoresVariables(); D.variables = guardado;
+    copia.forEach((v, i) => { const c = tb.querySelector('[data-vv="' + i + '"]'); c.textContent = errores[v.nombre] ? '⚠ ' + errores[v.nombre] : (v.nombre ? fmt(vars[v.nombre], 4) : ''); c.classList.toggle('rojo', !!errores[v.nombre]); });
+    tb.querySelectorAll('[data-vn]').forEach(e => e.onchange = () => { copia[+e.dataset.vn].nombre = e.value.trim(); pintar(); });
+    tb.querySelectorAll('[data-ve]').forEach(e => e.onchange = () => { copia[+e.dataset.ve].expr = e.value.trim(); pintar(); });
+    tb.querySelectorAll('[data-vt]').forEach(e => e.onchange = () => { copia[+e.dataset.vt].nota = e.value; });
+    tb.querySelectorAll('[data-vq]').forEach(e => e.onclick = () => { copia.splice(+e.dataset.vq, 1); pintar(); });
+  };
+  pintar();
+  $('#vNueva').onclick = () => { let n = 1; while (copia.some(v => v.nombre === 'v' + n)) n++; copia.push({ nombre: 'v' + n, expr: '10', nota: '' }); pintar(); const ins = m.querySelectorAll('[data-vn]'); ins[ins.length - 1].select(); };
+  $('#vAplicar').onclick = () => {
+    const malos = copia.filter(v => !nombreVariableValido(v.nombre)).map(v => v.nombre || '(vacío)');
+    const rep = copia.map(v => v.nombre).filter((n, i, a) => a.indexOf(n) !== i);
+    if (malos.length) { $('#vMsg').textContent = 'Nombres no válidos: ' + malos.join(', ') + ' (letras, números y _, empezando por letra; no pueden ser nombres de funciones)'; return; }
+    if (rep.length) { $('#vMsg').textContent = 'Nombres repetidos: ' + rep.join(', '); return; }
+    D.variables = copia; cerrarDialogo(); guardarPaso(); actualizarTodo(); aviso('Variables aplicadas');
+  };
 }
 
 /* ===================== VISTA 3D (Three.js, Z hacia arriba) ===================== */
@@ -2031,10 +2156,10 @@ function edicionAristas(o) {
   if (!c || c.tipo !== 'brep') { G.tc.detach(); return; }
   if (!ED.aristasCache || ED.aristasCache.forma !== c.forma) {
     const diag = cajaB(c.forma).diag;
-    ED.aristasCache = { forma: c.forma, lista: aristasB(c.forma, diag * 0.002), diag };
+    ED.aristasCache = { forma: c.forma, lista: aristasB(c.forma, diag * 0.002), diag, cj: cajaB(c.forma) };
   }
-  const { lista, diag } = ED.aristasCache;
-  const sel = o.todas ? lista : buscarAristas(lista, o.aristas, Math.max(0.05, diag * 0.03)).aristas;
+  const { lista, diag, cj } = ED.aristasCache;
+  const sel = o.todas ? lista : buscarAristas(lista, o.aristas, Math.max(0.05, diag * 0.03), cj).aristas;
   lista.forEach(a => G.edicion.add(lineaDe(a.pts, sel.includes(a) ? 0xff7a00 : 0x1f6fd1, sel.includes(a) ? 1 : 0.55, false, sel.includes(a))));
   G.tc.detach();
 }
@@ -2045,12 +2170,12 @@ function edicionCaras(o) {
     const tol = tolMalla(c.forma, false), m = mallaB(c.forma, tol, 0.3), caras = carasB(c.forma);
     const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(m.pos, 3)); geo.setIndex(new T.BufferAttribute(m.idx, 1));
     const pick = new T.Mesh(geo, new T.MeshBasicMaterial({ visible: false, side: T.DoubleSide }));
-    ED.carasCache = { forma: c.forma, m, caras, pick, diag: cajaPos(m.pos).diag };
+    ED.carasCache = { forma: c.forma, m, caras, pick, diag: cajaPos(m.pos).diag, cj: cajaPos(m.pos) };
   }
-  const { m, caras, diag } = ED.carasCache;
+  const { m, caras, diag, cj } = ED.carasCache;
   G.edicion.add(ED.carasCache.pick);
   const elegidas = new Set();
-  o.caras.forEach(g => { let mj = -1, dm = Infinity; caras.forEach((f, i) => { const d = v3.dist(f.centro, g); if (d < dm) { dm = d; mj = i; } }); if (mj >= 0 && dm < diag * 0.08) elegidas.add(mj); });
+  o.caras.forEach(g => { const i = buscarCara(caras, g, diag * 0.08, cj); if (i >= 0) elegidas.add(i); });
   const ix = [];
   elegidas.forEach(fi => { const gr = m.grupos[fi]; if (gr) for (let k = gr.inicio; k < gr.inicio + gr.cuenta; k++) ix.push(m.idx[k]); });
   if (ix.length) {
@@ -2159,6 +2284,7 @@ function movimientoVista(ev) {
     // el centro del círculo arrastra también el punto del radio
     if (c.tipo === 'circulo' && ED.arrastre.pi === 0) { const d = [q[0] - ant[0], q[1] - ant[1]]; c.pts[1] = [c.pts[1][0] + d[0], c.pts[1][1] + d[1]]; }
     c.pts[ED.arrastre.pi] = q; ED.arrastre.movido = true;
+    if (o.expr) { const b = 'curvas.' + ED.arrastre.ci + '.pts.' + ED.arrastre.pi + '.'; delete o.expr[b + '0']; delete o.expr[b + '1']; }
     cambioVivo();
   } else if (ED.dibujo) {
     actualizarDibujo(q); cambioVivo();
@@ -2208,10 +2334,11 @@ function clicVista(ev) {
     const m = posRaton(ev); let mejor = null, dm = 9;
     ED.aristasCache.lista.forEach(a => { const d = distPantallaPolilinea(m, a.pts).d; if (d < dm) { dm = d; mejor = a; } });
     if (!mejor) return;
-    if (o.todas) { o.todas = false; o.aristas = ED.aristasCache.lista.map(a => a.medio); }
+    const cj = ED.aristasCache.cj;
+    if (o.todas) { o.todas = false; o.aristas = ED.aristasCache.lista.map(a => guardarPto(a.medio, cj)); }
     const tol = Math.max(0.05, ED.aristasCache.diag * 0.03);
-    const k = o.aristas.findIndex(g => distPuntoPolilinea(g, mejor.pts) <= tol);
-    if (k >= 0) o.aristas.splice(k, 1); else o.aristas.push(mejor.medio.map(v => +v.toFixed(4)));
+    const k = o.aristas.findIndex(g => distPuntoPolilinea(ptoGuardado(g), mejor.pts) <= tol || (g.r && distPuntoPolilinea(desdeRel(g.r, cj), mejor.pts) <= tol));
+    if (k >= 0) o.aristas.splice(k, 1); else o.aristas.push(guardarPto(mejor.medio, cj));
     guardarPaso(); actualizarTodo();
   } else if (te === 'caras') {
     if (!ED.carasCache) return;
@@ -2220,8 +2347,8 @@ function clicVista(ev) {
     const t3 = hit.faceIndex * 3, gi = ED.carasCache.m.grupos.findIndex(g => t3 >= g.inicio && t3 < g.inicio + g.cuenta);
     const f = ED.carasCache.caras[gi]; if (!f) return;
     const diag = ED.carasCache.diag;
-    const k = o.caras.findIndex(g => v3.dist(g, f.centro) < diag * 0.01);
-    if (k >= 0) o.caras.splice(k, 1); else o.caras.push(f.centro.map(v => +v.toFixed(4)));
+    const k = o.caras.findIndex(g => buscarCara([f], g, diag * 0.01, ED.carasCache.cj) === 0);
+    if (k >= 0) o.caras.splice(k, 1); else o.caras.push(guardarPto(f.centro, ED.carasCache.cj));
     guardarPaso(); actualizarTodo();
   }
 }
@@ -2336,6 +2463,7 @@ function insertarPunto(ev, curvas, ctrl3d, q) {
   if (c.pesos) c.pesos.splice(mejor.seg + 1, 0, 1);
   if (c.combas) c.combas.splice(mejor.seg + 1, 0, 0);
   delete c.nudos;
+  if (curvas === (opPorId(UI.edita) || {}).curvas) quitarExprCurvas(opPorId(UI.edita), mejor.ci, false);
   if (c.suaves) c.suaves.splice(mejor.seg + 1, 0, c.tipo === 'polilinea' && !!(c.suaves[mejor.seg] && c.suaves[(mejor.seg + 2) % c.suaves.length]));
   UI.curva = mejor.ci; UI.punto = mejor.seg + 1;
   guardarPaso(); actualizarTodo();
@@ -2406,8 +2534,8 @@ function teclaVista(ev) {
     if (te === 'boceto' && UI.curva >= 0) {
       const c = o.curvas[UI.curva];
       const min = (CURVAS[c.tipo] || {}).min || 2;
-      if (UI.punto >= 0 && c.pts.length > min && c.tipo !== 'circulo' && c.tipo !== 'arco') { c.pts.splice(UI.punto, 1); if (c.pesos) c.pesos.splice(UI.punto, 1); if (c.suaves) c.suaves.splice(UI.punto, 1); if (c.combas) c.combas.splice(UI.punto, 1); delete c.nudos; UI.punto = Math.min(UI.punto, c.pts.length - 1); }
-      else { o.curvas.splice(UI.curva, 1); UI.curva = -1; UI.punto = -1; }
+      if (UI.punto >= 0 && c.pts.length > min && c.tipo !== 'circulo' && c.tipo !== 'arco') { c.pts.splice(UI.punto, 1); if (c.pesos) c.pesos.splice(UI.punto, 1); if (c.suaves) c.suaves.splice(UI.punto, 1); if (c.combas) c.combas.splice(UI.punto, 1); delete c.nudos; quitarExprCurvas(o, UI.curva, false); UI.punto = Math.min(UI.punto, c.pts.length - 1); }
+      else { o.curvas.splice(UI.curva, 1); quitarExprCurvas(o, UI.curva, true); UI.curva = -1; UI.punto = -1; }
       guardarPaso(); actualizarTodo();
     } else if (te === 'puntos' && UI.punto >= 0 && o.pts.length > 2) { o.pts.splice(UI.punto, 1); UI.punto = -1; guardarPaso(); actualizarTodo(); }
     else if (te === 'sdf' && UI.elemento >= 0 && o.elementos.length > 1) { o.elementos.splice(UI.elemento, 1); UI.elemento = -1; guardarPaso(); actualizarTodo(); }
@@ -2428,6 +2556,7 @@ function teclaVista(ev) {
 function actualizarTodo() {
   try { regenerar(); } catch (e) { console.error(e); aviso('Error al regenerar: ' + esc(textoError(e))); }
   construirEscena();
+  pintarVariables();
   pintarHistorial();
   pintarPropiedades();
   pintarEstado();
@@ -2554,9 +2683,11 @@ function campoHTML(o, c) {
   const et = esc(valF(c.et, o)), v = getK(o, c.k), u = valF(c.u, o) || '';
   const tip = c.ayuda ? ' title="' + esc(c.ayuda) + '"' : '';
   switch (c.t) {
-    case 'num': case 'int':
-      return '<label class="fila"' + tip + '><span>' + et + '</span><span class="con-u"><input type="number" data-k="' + c.k + '" data-t="' + c.t + '" value="' + (v ?? '') + '"' +
-        (c.min != null ? ' min="' + valF(c.min, o) + '"' : '') + (c.max != null ? ' max="' + c.max + '"' : '') + ' step="' + (c.paso || (c.t === 'int' ? 1 : 'any')) + '"><i>' + esc(u) + '</i></span></label>';
+    case 'num': case 'int': {
+      const ex = o.expr && o.expr[c.k];
+      return '<label class="fila"' + tip + '><span>' + et + '</span><span class="con-u"><input type="text" inputmode="decimal" class="campo-num' + (ex ? ' con-expr' : '') + '" data-k="' + c.k + '" data-t="' + c.t + '" value="' + esc(ex || (v ?? '')) + '"' +
+        (ex ? ' title="= ' + fmt(v, 4) + ' (expresión)"' : ' title="Número o expresión con variables (ancho/2)"') + '><i>' + esc(u) + '</i></span></label>';
+    }
     case 'bool':
       return '<label class="fila chk"' + tip + '><input type="checkbox" data-k="' + c.k + '" data-t="bool"' + (v ? ' checked' : '') + '> ' + et + '</label>';
     case 'sel':
@@ -2566,7 +2697,7 @@ function campoHTML(o, c) {
     case 'color':
       return '<label class="fila"' + tip + '><span>' + et + '</span><input type="color" data-k="' + c.k + '" data-t="color" value="' + (v || colorActual(o)) + '"></label>';
     case 'vec3':
-      return '<div class="fila vec"' + tip + '><span>' + et + ' <i>' + esc(u) + '</i></span><span class="tres">' + [0, 1, 2].map(i => '<input type="number" step="any" data-k="' + c.k + '" data-i="' + i + '" data-t="vec" value="' + +((v || [0, 0, 0])[i] || 0).toFixed(3) + '" title="' + 'XYZ'[i] + '">').join('') + '</span></div>';
+      return '<div class="fila vec"' + tip + '><span>' + et + ' <i>' + esc(u) + '</i></span><span class="tres">' + [0, 1, 2].map(i => (() => { const ex = o.expr && o.expr[c.k + '.' + i]; return '<input type="text" inputmode="decimal" class="campo-num' + (ex ? ' con-expr' : '') + '" data-k="' + c.k + '" data-i="' + i + '" data-t="vec" value="' + esc(ex || +((v || [0, 0, 0])[i] || 0).toFixed(3)) + '" title="' + 'XYZ'[i] + (ex ? ' = ' + fmt((v || [])[i], 4) : '') + '">'; })()).join('') + '</span></div>';
     case 'texto':
       return '<label class="fila"' + tip + '><span>' + et + '</span><input type="text" data-k="' + c.k + '" value="' + esc(v || '') + '"></label>';
     case 'cuerpo': {
@@ -2604,10 +2735,18 @@ function enlazarCampos(cont, o) {
     const k = el.dataset.k, t = el.dataset.t;
     const ev = (el.tagName === 'SELECT' || t === 'bool' || t === 'multi') ? 'change' : (t === 'color' ? 'change' : 'change');
     el.addEventListener(ev, () => {
-      if (t === 'num') { const v = parseFloat(el.value); if (!isFinite(v)) return; setK(o, k, v); }
-      else if (t === 'int') { const v = parseInt(el.value, 10); if (!isFinite(v)) return; setK(o, k, v); }
+      if (t === 'num' || t === 'int' || t === 'vec') {
+        const clave = t === 'vec' ? k + '.' + el.dataset.i : k, txt = el.value.trim();
+        let v;
+        if (esNumeroSimple(txt)) { v = parseFloat(txt.replace(',', '.')); if (o.expr) { delete o.expr[clave]; if (!Object.keys(o.expr).length) delete o.expr; } }
+        else {
+          try { v = evaluarExpr(txt, valoresVariables().vars); } catch (e) { aviso('⚠ ' + esc(e.message)); el.classList.add('mal'); return; }
+          o.expr = o.expr || {}; o.expr[clave] = txt;
+        }
+        if (t === 'int') v = Math.round(v);
+        if (t === 'vec') { const a = (getK(o, k) || [0, 0, 0]).slice(); a[+el.dataset.i] = v; setK(o, k, a); } else setK(o, k, v);
+      }
       else if (t === 'bool') setK(o, k, el.checked);
-      else if (t === 'vec') { const a = (getK(o, k) || [0, 0, 0]).slice(); a[+el.dataset.i] = parseFloat(el.value) || 0; setK(o, k, a); }
       else if (t === 'multi') { const a = new Set(getK(o, k) || []); el.checked ? a.add(el.value) : a.delete(el.value); setK(o, k, Array.from(a)); }
       else setK(o, k, el.value);
       if (k === 'op' && o.op !== 'nuevo' && !o.objetivo) { const cs = opcionesCuerpos(o); if (cs.length) o.objetivo = cs[cs.length - 1][0]; }
@@ -2651,7 +2790,8 @@ function panelCurvas(o) {
     if (c.tipo === 'circulo') h += '<label class="fila"><span>Radio</span><span class="con-u"><input type="number" id="cRadio" step="any" value="' + +Math.hypot(c.pts[1][0] - c.pts[0][0], c.pts[1][1] - c.pts[0][1]).toFixed(3) + '"><i>mm</i></span></label>';
     const p = c.pts[UI.punto];
     if (p) {
-      h += '<div class="fila vec"><span>Punto ' + (UI.punto + 1) + ' <i>mm</i></span><span class="tres dos"><input type="number" step="any" id="cPu" value="' + +p[0].toFixed(3) + '" title="u"><input type="number" step="any" id="cPv" value="' + +p[1].toFixed(3) + '" title="v"></span></div>';
+      const exU = o.expr && o.expr['curvas.' + UI.curva + '.pts.' + UI.punto + '.0'], exV = o.expr && o.expr['curvas.' + UI.curva + '.pts.' + UI.punto + '.1'];
+      h += '<div class="fila vec"><span>Punto ' + (UI.punto + 1) + ' <i>mm (admite variables)</i></span><span class="tres dos"><input type="text" inputmode="decimal" class="campo-num' + (exU ? ' con-expr' : '') + '" id="cPu" value="' + esc(exU || +p[0].toFixed(3)) + '" title="u"><input type="text" inputmode="decimal" class="campo-num' + (exV ? ' con-expr' : '') + '" id="cPv" value="' + esc(exV || +p[1].toFixed(3)) + '" title="v"></span></div>';
       if (c.tipo === 'nurbs') h += '<label class="fila" title="Más peso = la curva se acerca más a este punto"><span>Peso</span><input type="number" id="cPeso" step="0.1" min="0.01" value="' + ((c.pesos && c.pesos[UI.punto]) || 1) + '"></label>';
       if (c.tipo === 'polilinea') h += '<label class="fila chk" title="Punto de curva: la línea pasa suave por él (spline). Esquina: cambia de dirección"><input type="checkbox" id="cSuave"' + (c.suaves && c.suaves[UI.punto] ? ' checked' : '') + '> Punto de curva (no esquina)</label>';
     } else if (c.tipo === 'polilinea') h += '<div class="col2"><button id="cTodasCurva" title="Todos los puntos pasan a ser de curva">Todo curvo</button><button id="cTodasEsq" title="Todos los puntos pasan a ser esquinas">Todo esquinas</button></div>';
@@ -2672,14 +2812,21 @@ function enlazarPanelCurvas(cont, o) {
   on('cCerrada', e => { c.cerrada = e.checked; });
   on('cGrado', e => { c.grado = clamp(parseInt(e.value, 10) || 3, 1, 7); });
   on('cRadio', e => { const r = Math.max(0.001, parseFloat(e.value) || 1); const a = Math.atan2(c.pts[1][1] - c.pts[0][1], c.pts[1][0] - c.pts[0][0]); c.pts[1] = [c.pts[0][0] + r * Math.cos(a), c.pts[0][1] + r * Math.sin(a)]; });
-  on('cPu', e => { c.pts[UI.punto] = [parseFloat(e.value) || 0, c.pts[UI.punto][1]]; });
-  on('cPv', e => { c.pts[UI.punto] = [c.pts[UI.punto][0], parseFloat(e.value) || 0]; });
+  const coord = (e, k) => {
+    const clave = 'curvas.' + UI.curva + '.pts.' + UI.punto + '.' + k, txt = e.value.trim();
+    let v;
+    if (esNumeroSimple(txt)) { v = parseFloat(txt.replace(',', '.')); if (o.expr) delete o.expr[clave]; }
+    else { try { v = evaluarExpr(txt, valoresVariables().vars); } catch (x) { aviso('⚠ ' + esc(x.message)); return; } o.expr = o.expr || {}; o.expr[clave] = txt; }
+    const q = c.pts[UI.punto].slice(); q[k] = v; c.pts[UI.punto] = q;
+  };
+  on('cPu', e => coord(e, 0));
+  on('cPv', e => coord(e, 1));
   on('cPeso', e => { c.pesos = c.pesos || c.pts.map(() => 1); c.pesos[UI.punto] = Math.max(0.01, parseFloat(e.value) || 1); });
   on('cSuave', e => { c.suaves = c.suaves || c.pts.map(() => false); c.suaves[UI.punto] = e.checked; });
   on('cTodasCurva', () => { c.suaves = c.pts.map(() => true); });
   on('cTodasEsq', () => { c.suaves = c.pts.map(() => false); });
   on('cInvertir', () => { c.pts.reverse(); if (c.pesos) c.pesos.reverse(); if (c.suaves) c.suaves.reverse(); if (c.tipo === 'circulo' || c.tipo === 'arco') c.pts.reverse(); });
-  on('cBorrarCurva', () => { o.curvas.splice(UI.curva, 1); UI.curva = -1; UI.punto = -1; });
+  on('cBorrarCurva', () => { o.curvas.splice(UI.curva, 1); quitarExprCurvas(o, UI.curva, true); UI.curva = -1; UI.punto = -1; });
 }
 /* ----- puntos de la curva 3D ----- */
 function panelPuntos3d(o) {
@@ -2869,6 +3016,15 @@ function tema(t) {
   document.documentElement.dataset.theme = t; lsSet('mol3d_tema', t); colores3D();
 }
 
+// las expresiones de los puntos se guardan por posición: al insertar o borrar puntos se quitan las de esa curva
+function quitarExprCurvas(o, ci, desde) {
+  if (!o.expr) return;
+  let n = 0;
+  for (const k of Object.keys(o.expr)) { const m = /^curvas\.(\d+)\./.exec(k); if (m && (desde ? +m[1] >= ci : +m[1] === ci)) { delete o.expr[k]; n++; } }
+  if (!Object.keys(o.expr).length) delete o.expr;
+  if (n) aviso('Se han quitado ' + n + ' expresión(es) de puntos de esa curva');
+}
+
 /* ===================== MUEBLECAD 2D DENTRO DE MOL3D =====================
    La copia de MUEBLECAD (assets/mueblecad/mueblecad.html + mol3d-puente.js) sirve para:
    1. editar un boceto con todas sus herramientas (cotas, recortar, desfase, empalme…), en una ventana encima;
@@ -2911,6 +3067,7 @@ window.addEventListener('message', ev => {
     else if (d.tipo === 'mol3d-resultado' && o) {
       o.curvas = (d.curvas || []).filter(c => c && Array.isArray(c.pts) && c.pts.length >= 2);
       o.mc = { doc: d.mc, firma: firmaCurvas(o.curvas) };
+      if (o.expr) quitarExprCurvas(o, 0, true);
       cerrarMueblecad(); UI.curva = -1; UI.punto = -1;
       guardarPaso(); actualizarTodo();
       aviso('Boceto actualizado desde MUEBLECAD (' + o.curvas.length + ' curva' + (o.curvas.length === 1 ? '' : 's') + ')');
@@ -3188,18 +3345,21 @@ const EJEMPLOS = [
       op('boceto', 'b1', 'Perfil del jarrón', { oculto: true, plano: { base: 'XZ', desfase: 0, giro: 0 }, curvas: [
         { tipo: 'polilinea', cerrada: true, pts: [[0, 0], [32, 0], [46, 38], [40, 72], [22, 102], [27, 128], [0, 128]], suaves: [false, false, true, true, true, false, false] }] }),
       op('revolucion', 'r1', 'Torneado', { boceto: 'b1', eje: 'Y', angulo: 360, color: '#5f9bd0' }),
-      op('vaciado', 'v1', 'Hueco', { cuerpo: 'r1', grosor: 2.5, caras: [[0, 0, 128]] }),
+      op('vaciado', 'v1', 'Hueco', { cuerpo: 'r1', grosor: 2.5, caras: [{ p: [0, 0, 128], r: [0.5, 0.5, 1] }] }),
     ] },
-  { nombre: 'Pieza mecanizada', icono: '⚙', txt: 'Caja, agujeros pasantes y cajeado con extrusiones que restan, y redondeo de las cuatro aristas verticales.',
+  { nombre: 'Pieza mecanizada', icono: '⚙', txt: 'Placa con taladros, cajera y esquinas redondas, toda definida con variables: cambia «ancho» o «grueso» y la pieza se ajusta.',
+    variables: [{ nombre: 'ancho', expr: '80', nota: 'Largo de la pieza (X)' }, { nombre: 'fondo', expr: '50', nota: 'Fondo (Y)' }, { nombre: 'grueso', expr: '15', nota: 'Grueso de la placa' },
+      { nombre: 'taladro', expr: '12', nota: 'Diámetro de los taladros' }, { nombre: 'margen', expr: '13', nota: 'Del centro del taladro al borde' }, { nombre: 'radio', expr: '8', nota: 'Redondeo de las esquinas' }],
     doc: () => [
-      op('primitiva', 'p1', 'Base', { forma: 'caja', ancho: 80, fondo: 50, alto: 15, apoyo: 'base', color: '#a9b4c0' }),
+      op('primitiva', 'p1', 'Base', { forma: 'caja', ancho: 80, fondo: 50, alto: 15, apoyo: 'base', color: '#a9b4c0', expr: { ancho: 'ancho', fondo: 'fondo', alto: 'grueso' } }),
       op('boceto', 'b1', 'Agujeros', { oculto: true, plano: { base: 'XY', desfase: 15, giro: 0 }, curvas: [
-        { tipo: 'circulo', pts: [[-27, 0], [-21, 0]] }, { tipo: 'circulo', pts: [[27, 0], [33, 0]] }] }),
-      op('extrusion', 'e1', 'Taladros', { boceto: 'b1', distancia: 15, sentido: 'inverso', op: 'restar', objetivo: 'p1' }),
+        { tipo: 'circulo', pts: [[-27, 0], [-21, 0]] }, { tipo: 'circulo', pts: [[27, 0], [33, 0]] }],
+        expr: { 'plano.desfase': 'grueso', 'curvas.0.pts.0.0': '-(ancho/2 - margen)', 'curvas.0.pts.1.0': '-(ancho/2 - margen) + taladro/2', 'curvas.1.pts.0.0': 'ancho/2 - margen', 'curvas.1.pts.1.0': 'ancho/2 - margen + taladro/2' } }),
+      op('extrusion', 'e1', 'Taladros', { boceto: 'b1', distancia: 15, sentido: 'inverso', op: 'restar', objetivo: 'p1', expr: { distancia: 'grueso' } }),
       op('boceto', 'b2', 'Cajeado', { oculto: true, plano: { base: 'XY', desfase: 15, giro: 0 }, curvas: [
-        { tipo: 'polilinea', cerrada: true, pts: [[-12, -14], [12, -14], [12, 14], [-12, 14]] }] }),
-      op('extrusion', 'e2', 'Cajera', { boceto: 'b2', distancia: 6, sentido: 'inverso', op: 'restar', objetivo: 'p1' }),
-      op('redondeo', 'f1', 'Esquinas redondas', { cuerpo: 'p1', radio: 8, aristas: [[40, 25, 7.5], [-40, 25, 7.5], [40, -25, 7.5], [-40, -25, 7.5]] }),
+        { tipo: 'polilinea', cerrada: true, pts: [[-12, -14], [12, -14], [12, 14], [-12, 14]] }], expr: { 'plano.desfase': 'grueso' } }),
+      op('extrusion', 'e2', 'Cajera', { boceto: 'b2', distancia: 6, sentido: 'inverso', op: 'restar', objetivo: 'p1', expr: { distancia: 'grueso*0.4' } }),
+      op('redondeo', 'f1', 'Esquinas redondas', { cuerpo: 'p1', radio: 8, aristas: [{ p: [40, 25, 7.5], r: [1, 1, 0.5] }, { p: [-40, 25, 7.5], r: [0, 1, 0.5] }, { p: [40, -25, 7.5], r: [1, 0, 0.5] }, { p: [-40, -25, 7.5], r: [0, 0, 0.5] }], expr: { radio: 'radio' } }),
     ] },
   { nombre: 'Lámpara (loft torcido)', icono: '⧉', txt: 'Tres perfiles a distinta altura unidos con un loft (círculo, estrella de spline y círculo) y torcidos 60°.',
     doc: () => {
@@ -3252,7 +3412,7 @@ const EJEMPLOS = [
 function cargarEjemplo(i) {
   const e = EJEMPLOS[i];
   salirEdicion(true);
-  cargarDocumento({ nombre: e.nombre, operaciones: e.doc() });
+  cargarDocumento({ nombre: e.nombre, operaciones: e.doc(), variables: clonar(e.variables || []) });
   guardarPaso(); UI.sucio = false;
   actualizarTodo(); camara('encuadrar');
 }
@@ -3307,6 +3467,7 @@ function enlazarBarra() {
     { txt: '◆ SolidCraft (JSON plano)', fn: () => exportar('scjson'), titulo: 'El mismo documento de SolidCraft en texto, con las mallas dentro' },
   ]);
   $('#bImagen').onclick = imagenPNG;
+  $('#bVars').onclick = dialogoVariables;
   $('#bHerr').onclick = ev => menu(ev.currentTarget, menuHerramientas());
   $('#bTema').onclick = () => tema(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   $('#bAyuda').onclick = () => window.open('ayuda/manual.html', '_blank');

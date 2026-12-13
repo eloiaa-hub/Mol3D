@@ -41,6 +41,7 @@ window.addEventListener('message', ev => {
     else if (d.tipo === 'mol3d-resultado' && o) {
       o.curvas = (d.curvas || []).filter(c => c && Array.isArray(c.pts) && c.pts.length >= 2);
       o.mc = { doc: d.mc, firma: firmaCurvas(o.curvas) };
+      if (o.expr) quitarExprCurvas(o, 0, true);
       cerrarMueblecad(); UI.curva = -1; UI.punto = -1;
       guardarPaso(); actualizarTodo();
       aviso('Boceto actualizado desde MUEBLECAD (' + o.curvas.length + ' curva' + (o.curvas.length === 1 ? '' : 's') + ')');
