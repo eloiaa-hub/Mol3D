@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mol3D — Por Eloi A.A.</title>
-<link rel="stylesheet" href="assets/css/estilo.css?v=202612132211">
+<link rel="stylesheet" href="assets/css/estilo.css?v=202612132215">
 </head>
 <body>
 <header class="barra">
   <div class="marca">
     <a href="index.html" class="ir-portada" title="Portada de Mol3D">⌂</a>
     <span class="logo">◈</span>
-    <div><b>Mol3D</b> <span class="version" id="version">v1.3</span> <span class="autor">— Por Eloi A.A.</span></div>
+    <div><b>Mol3D</b> <span class="version" id="version">v1.4</span> <span class="autor">— Por Eloi A.A.</span></div>
     <input type="text" id="nombreDoc" class="nombre-doc" title="Nombre del modelo" value="Modelo">
   </div>
   <div class="grupo">
@@ -43,7 +43,7 @@
       <div id="variables"></div>
     </section>
     <section class="crece">
-      <h3>Historial <span class="cuenta" id="cuentaOps">0</span></h3>
+      <h3>Historial <span class="cuenta" id="cuentaOps">0</span><button id="bRepro" class="mini-h" title="Reproducir el historial paso a paso (para explicar cómo se hizo)">▶</button></h3>
       <p class="nota">Doble clic: editar · arrastra para reordenar · ⤓ mueve el final</p>
       <ul class="lista historial" id="historial"></ul>
     </section>
@@ -58,6 +58,7 @@
         <button data-cam="lado" title="Perfil (lado)">Perf</button>
         <button data-cam="planta" title="Planta (desde arriba)">Pla</button>
       </div>
+      <div class="grupo-v"><button id="bMedir" title="Medir distancias, largos, radios y ángulos">📏</button><button id="bCorte" title="Vista en sección: un plano de corte para ver el interior">◧</button></div>
       <select id="modoVista" title="Cómo se ven los cuerpos">
         <option value="sombreado">Sombreado</option>
         <option value="rayos">Transparente</option>
@@ -69,6 +70,7 @@
     <div class="vista v3d">
       <canvas id="c3d"></canvas>
       <div class="barra-edicion oculto" id="barraEdicion"></div>
+      <div class="barra-corte oculto" id="barraCorte"></div>
       <div class="ayuda-raton">Izq: girar · Der: desplazar · Rueda: zoom</div>
     </div>
   </section>
@@ -90,7 +92,7 @@
 </div>
 <div class="aviso" id="aviso"></div>
 
-<script src="assets/js/three-bundle.js?v=202612132211"></script>
-<script src="assets/js/app.js?v=202612132211"></script>
+<script src="assets/js/three-bundle.js?v=202612132215"></script>
+<script src="assets/js/app.js?v=202612132215"></script>
 </body>
 </html>

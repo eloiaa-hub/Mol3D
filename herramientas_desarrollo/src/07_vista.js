@@ -143,9 +143,16 @@ function construirEscena() {
     m.material.userData.propio = true;
     if (editando && ['aristas', 'caras'].includes(TIPOS[editando.tipo].edita)) { m.material.transparent = true; m.material.opacity = 0.55; }
     G.cuerpos.add(m); G.mallasPick.push(m);
+    if (CORTE.activo) {
+      // el interior cortado se ve en rojo (caras de detrás), como el rayado de una sección
+      m.material.clippingPlanes = [planoCorte()];
+      const atras = new T.Mesh(g.geo, new T.MeshBasicMaterial({ color: 0xc8463a, side: T.BackSide, clippingPlanes: [planoCorte()] }));
+      atras.material.userData.propio = true; atras.userData.propio = false; G.cuerpos.add(atras);
+    }
     if (g.lin && G.modo !== 'alambre' && c.tipo === 'brep') {
       const l = new T.LineSegments(g.lin, new T.LineBasicMaterial({ color: sel ? 0x0b3d80 : 0x1d232b, transparent: true, opacity: c.tipo === 'brep' ? 0.75 : 0.25 }));
       l.material.userData.propio = true; l.userData.propio = false;
+      if (CORTE.activo) l.material.clippingPlanes = [planoCorte()];
       G.cuerpos.add(l);
     }
     g.geo.computeBoundingBox(); caja.union(g.geo.boundingBox);

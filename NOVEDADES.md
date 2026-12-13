@@ -1,5 +1,11 @@
 # Novedades de Mol3D
 
+## v1.4 — Medir, sección y reproducir
+
+- **📏 Medir** (barra de la vista o 🛠 Herramientas): pincha una arista (largo; radio y diámetro si es un círculo), una cara (tipo, radio si es cilíndrica o esférica, área) o dos puntos (distancia, ΔX ΔY ΔZ; con dos caras planas, el ángulo entre ellas y la separación si son paralelas). Se engancha a vértices, puntos medios y centros de círculos.
+- **◧ Vista en sección**: un plano de corte en X, Y o Z que se mueve con un deslizador; el material cortado se ve en rojo.
+- **▶ Reproducir el historial** (botón del historial): construye el modelo paso a paso, con pausa regulable, para explicar en clase cómo se hizo.
+
 ## v1.3 — Variables
 
 - **Variables** (panel de la izquierda, «𝑥 Editar»): medidas con nombre (`ancho = 80`, `taladro = ancho/4`) que se pueden usar en **cualquier campo numérico** y en las **coordenadas de los puntos del boceto**. Se admiten + − × ÷ ^ %, paréntesis, sin, cos, tan (grados), sqrt, abs, round, min, max y pi. Los campos con expresión se ven en cursiva azul.

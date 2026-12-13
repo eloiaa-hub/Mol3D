@@ -12,7 +12,7 @@ const HERR_BOCETO = [
   ['rectangulo', '▭', 'Rectángulo (R): dos esquinas'],
   ['poligono', '⬡', 'Polígono regular (P): centro y vértice'],
 ];
-const HERR_GLOBALES = { caraDXF: ev => clicCaraDXF(ev) };
+const HERR_GLOBALES = { caraDXF: ev => clicCaraDXF(ev), medir: ev => clicMedir(ev) };
 const ED = { arrastre: null, dibujo: null, abajo: null, ayudante: null, inicioTc: null, aristasCache: null, carasCache: null, vivoPend: false, lados: 6, modoTc: 'translate' };
 
 function tipoEdicion(o) { return o ? TIPOS[o.tipo].edita : null; }
@@ -47,6 +47,8 @@ function cambioVivo() {
 function construirEdicion() {
   vaciar(G.edicion);
   const o = UI.edita && opPorId(UI.edita);
+  if (!o && UI.herramientaGlobal === 'medir') { G.tc.detach(); construirMedida(); return; }
+  if (!o && (UI.herramientaGlobal || REPRO.activo)) { G.tc.detach(); return; }
   if (!o) { G.tc.detach(); pintarBarraEdicion(); return; }
   const te = tipoEdicion(o);
   if (te === 'boceto') edicionBoceto(o);
@@ -495,7 +497,8 @@ function teclaVista(ev) {
   if (enCampo) return;
   const o = UI.edita && opPorId(UI.edita), te = tipoEdicion(o);
   if (ev.key === 'Escape') {
-    if (UI.herramientaGlobal) { UI.herramientaGlobal = null; $('#barraEdicion').classList.add('oculto'); construirEscena(); return; }
+    if (REPRO.activo) { pararReproduccion(); return; }
+    if (UI.herramientaGlobal) { UI.herramientaGlobal = null; MED.p = []; $('#barraEdicion').classList.add('oculto'); construirEscena(); return; }
     if (ED.dibujo) terminarDibujo();
     else if (o) salirEdicion();
     return;

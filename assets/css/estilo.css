@@ -187,3 +187,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
 input.con-expr{color:var(--acento);font-style:italic;background:var(--acento2)}
 input.mal{border-color:var(--peligro)}
 #variables{max-height:140px;overflow:auto}
+/* sección y medir */
+.barra-corte{white-space:nowrap;position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:var(--panel);border:2px solid #c8463a;border-radius:10px;padding:5px 10px;box-shadow:var(--sombra);z-index:5;font-size:12px}
+.barra-corte input[type=range]{width:220px;accent-color:#c8463a}
+.barra-corte #coVal{min-width:70px;font-variant-numeric:tabular-nums}
+.nota-ed.medida{color:var(--texto);font-size:13px}

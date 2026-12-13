@@ -105,6 +105,10 @@ function dialogoInicio(primera) {
 /* ===================== INICIO ===================== */
 function menuHerramientas() {
   return [
+    { txt: '📏 Medir (distancias, radios, ángulos)', fn: modoMedir },
+    { txt: '◧ Vista en sección', fn: () => alternarCorte(true) },
+    { txt: '▶ Reproducir el historial paso a paso', fn: reproducirHistorial },
+    '-',
     { txt: '📐 Plano en MUEBLECAD 2D (alzado, planta y perfil)', fn: planoEnMueblecad, titulo: 'Vistas de los sólidos visibles con aristas vistas y ocultas, para acotarlas y sacar el plano en PDF o DXF' },
     { txt: '✂ Sección a DXF…', fn: dialogoSeccionDXF, titulo: 'Corta los cuerpos con un plano y guarda el contorno en DXF para la Suite CNC' },
     { txt: '▭ Cara a DXF (pincha una cara plana)', fn: modoCaraDXF, titulo: 'Guarda en DXF el contorno de una cara plana, con sus agujeros' },
@@ -130,6 +134,9 @@ function enlazarBarra() {
   ]);
   $('#bImagen').onclick = imagenPNG;
   $('#bVars').onclick = dialogoVariables;
+  $('#bMedir').onclick = () => UI.herramientaGlobal === 'medir' ? salirMedir() : modoMedir();
+  $('#bCorte').onclick = () => alternarCorte();
+  $('#bRepro').onclick = reproducirHistorial;
   $('#bHerr').onclick = ev => menu(ev.currentTarget, menuHerramientas());
   $('#bTema').onclick = () => tema(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   $('#bAyuda').onclick = () => window.open('ayuda/manual.html', '_blank');

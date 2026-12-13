@@ -50,7 +50,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 
 <header class="port">
   <h1>Mol3D</h1>
-  <p>Manual de uso · versión 1.3 · Modelador 3D con historial de operaciones, sin internet · Por Eloi A.A.</p>
+  <p>Manual de uso · versión 1.4 · Modelador 3D con historial de operaciones, sin internet · Por Eloi A.A.</p>
 </header>
 
 <figure><img src="img/pantalla.jpg" alt="La pantalla de Mol3D con el jarrón de ejemplo"></figure>
@@ -73,6 +73,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
   <a href="#exactos">14. Sólidos exactos y mallas</a><br>
   <a href="#historial">15. Trabajar con el historial</a><br>
   <a href="#vista">16. La vista 3D</a><br>
+  <a href="#medir">16a. Medir, sección y reproducir</a><br>
   <a href="#mueblecad">16b. MUEBLECAD 2D: bocetos, plano y DXF</a><br>
   <a href="#exportar">17. Exportar e importar</a><br>
   <a href="#archivos">18. Guardar, abrir y ejemplos</a><br>
@@ -259,6 +260,22 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
   <li><b>Modo</b>: sombreado, transparente (para ver el interior) o alambre.</li>
   <li>Los sólidos exactos se dibujan con sus aristas; las mallas, lisas.</li>
 </ul>
+
+<h2 id="medir">16a. Medir, sección y reproducir</h2>
+<h3>📏 Medir</h3>
+<p>Botón 📏 de la barra de la vista (o 🛠 Herramientas → Medir). Pincha:</p>
+<ul>
+  <li>una <b>arista</b>: su largo y, si es un círculo o un arco, el radio y el diámetro;</li>
+  <li>una <b>cara</b>: si es plana, cilíndrica (con su radio), esférica…, y su área;</li>
+  <li><b>dos puntos</b>: la distancia y sus diferencias en X, Y y Z. Si los dos clics caen en caras planas, también el ángulo entre ellas y, si son paralelas, la separación.</li>
+</ul>
+<p>Los puntos se enganchan a los vértices, a los puntos medios de las aristas y a los centros de los círculos (también al centro de un taladro, aunque ahí no haya superficie). «Otra medida» empieza de nuevo; <kbd>Esc</kbd> termina.</p>
+<figure><img src="img/medir.jpg" alt="Midiendo la distancia entre los centros de dos taladros"><figcaption>Distancia entre los centros de los taladros</figcaption></figure>
+<h3>◧ Vista en sección</h3>
+<p>El botón ◧ pone un plano de corte. En la barra roja de abajo se elige el eje (X, Y o Z), se mueve con el deslizador y «Otro lado» enseña la otra mitad. Lo que corta el plano se ve en rojo: así se ve el grosor de una pared, la profundidad de un cajeado o el interior de un vaciado. No cambia el modelo ni lo que se exporta.</p>
+<figure><img src="img/seccion.jpg" alt="Jarrón en sección"><figcaption>El jarrón cortado por el plano Y = 0: la pared en rojo</figcaption></figure>
+<h3>▶ Reproducir el historial</h3>
+<p>El botón ▶ del historial construye el modelo paso a paso, desde la primera operación, con el nombre de cada paso arriba. La pausa entre pasos se regula con el deslizador. ■ Parar (o <kbd>Esc</kbd>) lo deja como estaba. Va bien en la pizarra digital para explicar cómo se ha hecho una pieza.</p>
 
 <h2 id="mueblecad">16b. MUEBLECAD 2D: bocetos, plano y DXF</h2>
 <p>Mol3D lleva dentro una copia de <b>MUEBLECAD 2D</b> (el de Boceto a Render 3D). Se usa para tres cosas:</p>
