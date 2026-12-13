@@ -50,7 +50,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 
 <header class="port">
   <h1>Mol3D</h1>
-  <p>Manual de uso · versión 1.5 · Modelador 3D con historial de operaciones, sin internet · Por Eloi A.A.</p>
+  <p>Manual de uso · versión 1.6 · Modelador 3D con historial de operaciones, sin internet · Por Eloi A.A.</p>
 </header>
 
 <figure><img src="img/pantalla.jpg" alt="La pantalla de Mol3D con el jarrón de ejemplo"></figure>
@@ -77,6 +77,8 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
   <a href="#vista">16. La vista 3D</a><br>
   <a href="#medir">16a. Medir, sección y reproducir</a><br>
   <a href="#mueblecad">16b. MUEBLECAD 2D: bocetos, plano y DXF</a><br>
+  <a href="#cnc">16c. G-code de acabado para la Suite CNC</a><br>
+  <a href="#ejercicios">16d. Ejercicios guiados</a><br>
   <a href="#exportar">17. Exportar e importar</a><br>
   <a href="#archivos">18. Guardar, abrir y ejemplos</a><br>
   <a href="#teclas">19. Atajos de teclado</a><br>
@@ -149,6 +151,9 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 </table>
 <p><b>Imán</b>: con la casilla marcada, los puntos caen en la rejilla del paso indicado (1 mm por defecto). Además, al acercarte a un punto que ya existe en el boceto, el cursor se engancha a él: así una recta empieza exactamente donde acaba un arco.</p>
 <p>Arriba de la vista se ven las coordenadas u, v del cursor. Las coordenadas exactas del punto elegido también se pueden escribir en Propiedades.</p>
+<h3>Texto</h3>
+<p>La herramienta <b>T</b> (tecla <kbd>T</kbd>) pide el texto (varias líneas con Intro), la fuente (cualquiera instalada en el ordenador), el alto de las letras y si va en negrita o cursiva. Se pincha donde empieza y el texto se convierte en contornos cerrados, con los huecos de las letras (o, a, e, B…). Extrúyelo uniendo (letras en relieve) o restando (grabado) para hacer rótulos y placas.</p>
+<figure><img src="img/texto.jpg" alt="Placa con texto en relieve" style="max-width:560px"></figure>
 <h3>Agujeros y contornos</h3>
 <ul>
   <li>Las curvas <b>cerradas</b> son las que se pueden extruir, girar o unir en un loft.</li>
@@ -238,6 +243,10 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 <figure><img src="img/jaula.jpg" alt="Editando la jaula del ratón"><figcaption>La jaula (azul) y la superficie suave; el vértice elegido en naranja con el gizmo</figcaption></figure>
 <p>Los movimientos se guardan aparte de la jaula: si cambias las medidas de la jaula, los vértices conservan su desplazamiento. «Deshacer los movimientos de la jaula» la deja como al principio.</p>
 
+<h3>Extruir caras</h3>
+<p>En la barra azul, <b>▣ Caras</b> cambia a elegir caras (pincha el punto del centro de cada cara; <kbd>Mayús</kbd> para varias). Escribe la distancia y pulsa <b>⬆ Extruir caras</b>: las caras suben a lo largo de su normal y se cierran los lados. Así se sacan patas, brazos, asas o cuellos. Con simetría se extruye también la cara gemela. Vuelve a <b>• Vértices</b> para mover los vértices nuevos. «Quitar la última extrusión» la deshace.</p>
+<figure><img src="img/jaula_extruir.jpg" alt="Ratón con caras extruidas" style="max-width:520px"></figure>
+
 <h2 id="sdf">12. Formas implícitas (SDF)</h2>
 <p>Una <b>forma implícita</b> se construye con elementos simples (esfera, caja redondeada, cápsula entre dos puntos, toro y cilindro) que <b>suman</b>, <b>restan</b> o <b>intersecan</b>. Cada elemento tiene una <b>suavidad de la unión</b>: con 0 se ve la arista donde se juntan; con más milímetros se funden como plastilina.</p>
 <ul>
@@ -315,10 +324,27 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 </ul>
 <p>Las rectas, arcos y círculos salen como LINE, ARC y CIRCLE, en mm, listos para el Calcador, el Generador de G-code o MUEBLECAD.</p>
 
+<h2 id="cnc">16c. G-code de acabado para la Suite CNC</h2>
+<p><b>🛠 Herramientas → G-code de acabado 3D</b> calcula un acabado en <b>zigzag con fresa de bola</b> de los cuerpos visibles, vistos desde arriba, y lo guarda como <code>.nc</code> para el <b>Simulador 3D</b> de la Suite. Se eligen la herramienta (T101…), el diámetro de la fresa, el paso lateral, la dirección de las pasadas, los avances (de corte y de bajada), el giro, la altura de seguridad, dónde va Z0 (arriba del modelo o en la mesa) y el muestreo.</p>
+<p>El programa sigue las convenciones de la Suite: bloques N de 10 en 10, <code>G71 G90</code>, <code>T101 M06</code>, <code>S… M03</code>, bajada con el avance reducido, comentarios con <code>;</code> y final con <code>M05</code> y <code>M30</code>. El cero pieza X0 Y0 está en la esquina de abajo a la izquierda de la caja del modelo. La punta de la fresa se calcula para que la bola toque la superficie sin entrar en ella.</p>
+<div class="caja aviso">Es solo el <b>acabado</b>: no hace desbaste por capas. Sirve para ver el recorrido en el simulador o para una pieza que ya está cerca de su forma.</div>
+<p>«Mapa de alturas (PNG)» guarda la altura de cada punto en grises (blanco, lo más alto), con 1 píxel = el muestreo elegido.</p>
+
+<h2 id="ejercicios">16d. Ejercicios guiados</h2>
+<p><b>🛠 Herramientas → Crear un ejercicio con este modelo</b> (para el profesor): con la pieza ya modelada, escribe el título y el enunciado, el número máximo de operaciones y la tolerancia. La imagen es la vista actual.</p>
+<ul>
+  <li><b>Archivo para el alumnado</b>: un proyecto sin historial, solo con el ejercicio.</li>
+  <li><b>Hoja del ejercicio</b>: enunciado, imagen, tamaño y un hueco para el nombre, lista para imprimir o guardar en PDF.</li>
+  <li><b>Guardar en el proyecto</b>: deja el ejercicio en tu propio modelo.</li>
+</ul>
+<p>El alumno abre su archivo: arriba a la derecha ve el enunciado y la imagen (clic para ampliar). Al terminar pulsa <b>✓ Comprobar</b> y Mol3D compara su modelo con el del profesor: el <b>tamaño</b> (también si la pieza está girada), el <b>volumen</b> (dice si sobra o falta material) y el número de <b>operaciones</b>.</p>
+<figure><img src="img/ejercicio.jpg" alt="Panel del ejercicio"><figcaption>El ejercicio, tal como lo ve el alumno</figcaption></figure>
+
 <h2 id="exportar">17. Exportar e importar</h2>
 <figure><img class="estrecha" src="img/exportar.jpg" alt="Menú Exportar" style="max-width:520px"></figure>
 <ul>
   <li><b>STL</b>: todos los cuerpos visibles en un STL binario en mm, para la impresora 3D o el laminador.</li>
+  <li><b>3MF</b>: el formato de las impresoras 3D modernas (PrusaSlicer, Bambu Studio, Cura…), con cada cuerpo con su nombre y su color.</li>
   <li><b>OBJ</b>: para Blender y otros programas de render o animación (un objeto por cuerpo).</li>
   <li><b>STEP</b>: solo los sólidos exactos, con sus caras exactas, para Fusion, FreeCAD, SolidWorks, SolidCraft o el CAM de la CNC. Las mallas no van en el STEP.</li>
   <li><b>SolidCraft (.sc)</b>: el diseño listo para abrir en <a href="https://solidcraft.io/">SolidCraft</a> (CAD paramétrico libre), con cada cuerpo con su nombre y su color. Los cuerpos van como malla (también los sólidos exactos): para seguir trabajando con las caras exactas en SolidCraft, importa el STEP. El <b>JSON plano</b> es el mismo documento en texto.</li>
@@ -370,7 +396,8 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
   <li>Los bocetos van en los planos XY, XZ y YZ (con desfase e inclinación), no sobre una cara de un sólido.</li>
   <li>Redondeo, chaflán y vaciado solo funcionan en sólidos exactos. Las aristas y caras elegidas se reconocen por su posición: si la pieza cambia mucho, puede que haya que volver a elegirlas.</li>
   <li>Las mallas no se pueden guardar en STEP, y una booleana entre un sólido exacto y una malla da una malla.</li>
-  <li>Los cálculos se hacen en el navegador: operaciones pesadas (vaciados de formas complejas, formas implícitas con malla muy fina) pueden tardar un segundo o más, y la interfaz espera mientras tanto.</li>
+  <li>Los cálculos se hacen en el navegador: operaciones pesadas (vaciados de formas complejas, formas implícitas con malla muy fina) pueden tardar un segundo o más, y la interfaz espera mientras tanto (sale «⏳ Calculando…»).</li>
+  <li>El G-code 3D es solo de acabado (sin desbaste por capas). El texto se calca de la fuente: va bien a partir de unos 5 mm de alto.</li>
 </ul>
 
 <footer>Mol3D · Por Eloi A.A. · Manual con licencia CC BY-SA 4.0 · Programa EUPL-1.2 · Motores: OpenCascade (LGPL-2.1), Manifold (Apache-2.0), Three.js (MIT)</footer>

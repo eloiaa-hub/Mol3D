@@ -4,6 +4,7 @@ function actualizarTodo() {
   try { regenerar(); } catch (e) { console.error(e); aviso('Error al regenerar: ' + esc(textoError(e))); }
   construirEscena();
   pintarVariables();
+  pintarEjercicio();
   pintarHistorial();
   pintarPropiedades();
   pintarEstado();
@@ -181,8 +182,14 @@ function campoHTML(o, c) {
   return '';
 }
 function colorActual(o) { const c = ESTADO.cuerpos.get(o.id); return (c && c.color) || o.color || '#c9a27a'; }
+// si el modelo tarda en regenerarse, se enseña «Calculando…» antes de empezar (la ventana espera mientras tanto)
+function actualizarConAviso() {
+  if ((ESTADO.ms || 0) < 250) { actualizarTodo(); return; }
+  const c = $('#calculando'); c.classList.remove('oculto');
+  setTimeout(() => { try { actualizarTodo(); } finally { c.classList.add('oculto'); } }, 40);
+}
 function enlazarCampos(cont, o) {
-  const cambio = () => { guardarPaso(); actualizarTodo(); };
+  const cambio = () => { guardarPaso(); actualizarConAviso(); };
   cont.querySelectorAll('[data-k]').forEach(el => {
     const k = el.dataset.k, t = el.dataset.t;
     const ev = (el.tagName === 'SELECT' || t === 'bool' || t === 'multi') ? 'change' : (t === 'color' ? 'change' : 'change');
@@ -300,7 +307,9 @@ function enlazarPanelPuntos3d(cont, o) {
 /* ----- jaula: vértices elegidos ----- */
 function panelJaula(o) {
   const n = UI.edita === o.id ? UI.puntos.length : 0, movidos = Object.keys(o.mov || {}).length;
-  let h = '<div class="sub"><div class="tit-sub">Jaula</div><p class="nota">' + jaulaBase(o).V.length + ' vértices · ' + movidos + ' movidos' + (n ? ' · <b>' + n + ' elegidos</b>' : '') + '</p>';
+  const ex = (o.extrusiones || []).length;
+  let h = '<div class="sub"><div class="tit-sub">Jaula</div><p class="nota">' + jaulaMovida(o).V.length + ' vértices · ' + movidos + ' movidos · ' + ex + ' extrusion' + (ex === 1 ? '' : 'es') + (n ? ' · <b>' + n + ' elegidos</b>' : '') + '</p>' +
+    (ex ? '<button class="ancho" id="jQuitarEx" title="Quita la última extrusión de caras">↶ Quitar la última extrusión</button>' : '');
   if (n) {
     const j = jaulaMovida(o), c = v3.esc(UI.puntos.reduce((s, i) => v3.sum(s, j.V[i]), [0, 0, 0]), 1 / n);
     h += '<div class="fila vec"><span>' + (n > 1 ? 'Centro' : 'Vértice') + ' <i>mm</i></span><span class="tres">' + [0, 1, 2].map(i => '<input type="number" step="any" data-jv="' + i + '" value="' + +c[i].toFixed(3) + '">').join('') + '</span></div>';
@@ -329,6 +338,7 @@ function enlazarPanelJaula(cont, o) {
     const j = jaulaMovida(o), n = UI.puntos.length, c = v3.esc(UI.puntos.reduce((s, i) => v3.sum(s, j.V[i]), [0, 0, 0]), 1 / n), k = +el.dataset.jesc;
     aplicar(p => v3.sum(c, v3.esc(v3.res(p, c), k))); ok();
   });
+  const qx = $('#jQuitarEx'); if (qx) qx.onclick = () => { const nAntes = jaulaMovida(o).V.length; o.extrusiones.pop(); const nDesp = jaulaMovida(o).V.length; for (const k in o.mov || {}) if (+k >= nDesp) delete o.mov[k]; UI.carasJ = []; void nAntes; ok(); };
   const r = $('#jRestaurar'); if (r) r.onclick = () => { UI.puntos.forEach(i => { delete o.mov[i]; }); ok(); };
 }
 /* ----- elementos de la forma implícita ----- */
@@ -385,7 +395,7 @@ const ACCIONES = {
     o.pts = pts; o.curva = 'spline'; o.cerrada = false; UI.punto = -1;
     guardarPaso(); actualizarTodo(); camara('encuadrar');
   },
-  reiniciarJaula(o) { if (!Object.keys(o.mov || {}).length || confirm('¿Volver la jaula a su forma de partida?')) { o.mov = {}; UI.puntos = []; guardarPaso(); actualizarTodo(); } },
+  reiniciarJaula(o) { if ((!Object.keys(o.mov || {}).length && !(o.extrusiones || []).length) || confirm('¿Volver la jaula a su forma de partida (sin movimientos ni extrusiones)?')) { o.mov = {}; o.extrusiones = []; UI.puntos = []; UI.carasJ = []; guardarPaso(); actualizarTodo(); } },
   async importarArchivo(o) {
     const f = await abrirArchivo('.step,.stp,.stl', false);
     if (!f) return;

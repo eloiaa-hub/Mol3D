@@ -34,9 +34,12 @@ El `.wasm` de OpenCascade va en un archivo aparte, como pide la LGPL: se puede c
 | `07_vista.js` | Vista 3D (Z arriba), geometría de los cuerpos en caché por forma, guías, proyección y cámara |
 | `08_edicion.js` | Edición en la vista: herramientas de boceto, imán, gizmo (TransformControls), jaula, SDF, aristas y caras, teclado |
 | `08b_restricciones.js` | Cotas y restricciones del boceto: residuos, resolvedor Levenberg-Marquardt con pasadas recentradas, etiquetas en la vista, herramientas y panel |
+| `08c_texto.js` | Texto en el boceto: lienzo, marching squares y Douglas-Peucker |
 | `09_interfaz.js` | Historial, panel de propiedades generado desde los campos, paneles de curvas / puntos / jaula / elementos, exportar, menús |
 | `09m_mueblecad.js` | MUEBLECAD dentro de Mol3D: editar el boceto (mensajes con `assets/mueblecad/mol3d-puente.js`), plano con vistas HLR, sección y cara a DXF (`escribirDXF`) |
 | `09n_herramientas.js` | Medir, vista en sección (plano de corte), reproducir el historial y boceto en cara |
+| `09p_cnc.js` | Mapa de alturas, compensación de fresa de bola, G-code de acabado en zigzag y exportación 3MF |
+| `09q_ejercicios.js` | Ejercicios guiados: crear, archivo del alumnado, hoja imprimible y comprobación |
 | `09y_solidcraft.js` | Exportar a SolidCraft (`.sc` con blobs SCMESH01 y JSON plano), el mismo formato que Made-rebanadas |
 | `09z_inicio.js` | Ejemplos, diálogos e inicio |
 

@@ -192,3 +192,12 @@ input.mal{border-color:var(--peligro)}
 .barra-corte input[type=range]{width:220px;accent-color:#c8463a}
 .barra-corte #coVal{min-width:70px;font-variant-numeric:tabular-nums}
 .nota-ed.medida{color:var(--texto);font-size:13px}
+/* ejercicios y aviso de cálculo */
+.ejercicio{background:color-mix(in srgb,#a8743f 10%,var(--panel))}
+.img-ej{width:100%;border-radius:6px;border:1px solid var(--borde);cursor:zoom-in;margin:4px 0}
+.comprobacion{list-style:none;padding:0;margin:8px 0;font-size:12px}
+.comprobacion li{padding:3px 6px;border-radius:4px;margin:2px 0}
+.comprobacion li.ok{color:#2e7d4a;background:color-mix(in srgb,#2e9d5b 12%,transparent)}
+.comprobacion li.mal{color:var(--peligro);background:color-mix(in srgb,var(--peligro) 10%,transparent)}
+.msg.ok{background:color-mix(in srgb,#2e9d5b 15%,transparent);color:#2e7d4a;font-weight:600}
+.calculando{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:var(--barra);color:var(--barraTxt);padding:8px 18px;border-radius:8px;box-shadow:var(--sombra);z-index:95}

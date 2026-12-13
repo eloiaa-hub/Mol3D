@@ -102,6 +102,6 @@ function dialogoVariables() {
     const rep = copia.map(v => v.nombre).filter((n, i, a) => a.indexOf(n) !== i);
     if (malos.length) { $('#vMsg').textContent = 'Nombres no válidos: ' + malos.join(', ') + ' (letras, números y _, empezando por letra; no pueden ser nombres de funciones)'; return; }
     if (rep.length) { $('#vMsg').textContent = 'Nombres repetidos: ' + rep.join(', '); return; }
-    D.variables = copia; cerrarDialogo(); guardarPaso(); actualizarTodo(); aviso('Variables aplicadas');
+    D.variables = copia; cerrarDialogo(); guardarPaso(); actualizarConAviso(); aviso('Variables aplicadas');
   };
 }

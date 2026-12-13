@@ -176,6 +176,26 @@ function jaulaBase(p) {
   }
   return { V, F };
 }
+// extruye un grupo de caras de la jaula: las caras suben a lo largo de su normal y se cierran los lados
+function normalCara(V, f) {
+  let n = [0, 0, 0];
+  for (let i = 0; i < f.length; i++) { const a = V[f[i]], b = V[f[(i + 1) % f.length]]; n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]); }
+  return v3.norm(n);
+}
+function extruirCaras(V, F, S, dist) {
+  V = V.map(p => p.slice()); F = F.map(f => f.slice());
+  const sel = new Set(S.filter(i => i >= 0 && i < F.length));
+  if (!sel.size || !dist) return { V, F };
+  const nv = new Map(), suma = new Map();
+  sel.forEach(fi => { const n = normalCara(V, F[fi]); F[fi].forEach(v => suma.set(v, v3.sum(suma.get(v) || [0, 0, 0], n))); });
+  suma.forEach((n, v) => { const nn = v3.norm(n); nv.set(v, V.length); V.push(v3.sum(V[v], v3.esc(nn, dist))); });
+  const dirigidas = new Set();
+  sel.forEach(fi => F[fi].forEach((a, k) => dirigidas.add(a + '>' + F[fi][(k + 1) % F[fi].length])));
+  const lados = [];
+  sel.forEach(fi => F[fi].forEach((a, k) => { const b = F[fi][(k + 1) % F[fi].length]; if (!dirigidas.has(b + '>' + a)) lados.push([a, b, nv.get(b), nv.get(a)]); }));
+  sel.forEach(fi => { F[fi] = F[fi].map(v => nv.get(v)); });
+  return { V, F: F.concat(lados) };
+}
 // aristas únicas de una jaula (para dibujarla)
 function aristasJaula(F) {
   const s = new Set(), r = [];

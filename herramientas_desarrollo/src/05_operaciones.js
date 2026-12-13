@@ -362,7 +362,7 @@ const TIPOS = {
   jaula: {
     nombre: 'Malla de subdivisión', icono: '◈', grupo: 'Orgánico', edita: 'jaula',
     ayuda: 'Una jaula de pocos puntos que se suaviza (Catmull-Clark). Arrastra los vértices de la jaula para modelar formas orgánicas.',
-    nuevo: () => ({ base: 'caja', ancho: 60, fondo: 40, alto: 40, radio: 30, radio2: 10, sx: 2, sy: 2, sz: 2, lados: 8, niveles: 2, simetria: true, mov: {}, pos: [0, 0, 20], op: 'nuevo', objetivo: '', color: '' }),
+    nuevo: () => ({ base: 'caja', ancho: 60, fondo: 40, alto: 40, radio: 30, radio2: 10, sx: 2, sy: 2, sz: 2, lados: 8, niveles: 2, simetria: true, mov: {}, extrusiones: [], pos: [0, 0, 20], op: 'nuevo', objetivo: '', color: '' }),
     campos: [
       { k: 'base', t: 'selimg', img: 'jaula', et: 'Forma de partida', op: [['caja', 'Caja'], ['esfera', 'Esfera (caja redondeada)'], ['cilindro', 'Cilindro'], ['toro', 'Toro (rosco)'], ['plano', 'Plano (lámina)']] },
       { k: 'ancho', t: 'num', et: 'Ancho (X)', u: 'mm', min: 0.1, si: o => o.base === 'caja' || o.base === 'plano' },
@@ -377,7 +377,7 @@ const TIPOS = {
       { k: 'niveles', t: 'int', et: 'Suavizado (niveles)', min: 0, max: 4 },
       { k: 'simetria', t: 'bool', et: 'Simetría izquierda-derecha (X)', ayuda: 'Al mover un vértice se mueve también su simétrico' },
       v3campo('pos', 'Posición'),
-      { k: 'reiniciar', t: 'accion', et: 'Deshacer los movimientos de la jaula', fn: 'reiniciarJaula' },
+      { k: 'reiniciar', t: 'accion', et: 'Deshacer los movimientos y extrusiones de la jaula', fn: 'reiniciarJaula' },
       ...CAMPOS_OP,
     ],
     evaluar(o, ctx) {
@@ -552,10 +552,18 @@ function aristasOp(o, ctx, tipo) {
   if (!mk.IsDone()) throw new Error((tipo === 'redondeo' ? 'el radio' : 'la distancia') + ' es demasiado grande para alguna arista');
   ctx.cuerpos.set(c.id, Object.assign({}, c, { forma: mk.Shape() }));
 }
+// jaula con sus extrusiones y los movimientos de vértices (los vértices nuevos se mueven al crearse)
+function topologiaJaula(o, conMov) {
+  const j = jaulaBase(o), mov = conMov ? (o.mov || {}) : {};
+  let V = j.V.map(p => p.slice()), F = j.F;
+  const aplicar = desde => { for (let i = desde; i < V.length; i++) { const d = mov[i]; if (d) V[i] = v3.sum(V[i], d); } };
+  aplicar(0);
+  for (const ex of (o.extrusiones || [])) { const n0 = V.length; ({ V, F } = extruirCaras(V, F, ex.caras || [], ex.dist || 0)); aplicar(n0); }
+  return { V, F };
+}
 function jaulaMovida(o) {
-  const j = jaulaBase(o);
-  const V = j.V.map((p, i) => { const d = o.mov && o.mov[i]; return v3.sum(d ? v3.sum(p, d) : p, o.pos || [0, 0, 0]); });
-  return { V, F: j.F, base: j.V };
+  const t = topologiaJaula(o, true), r = topologiaJaula(o, false), pos = o.pos || [0, 0, 0];
+  return { V: t.V.map(p => v3.sum(p, pos)), F: t.F, base: r.V };
 }
 // referencias de una operación a otras (para comprobar el orden del historial)
 function refsDe(o) {

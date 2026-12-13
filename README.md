@@ -1,6 +1,6 @@
 # Mol3D — Por Eloi A.A.
 
-**Versión 1.5** · novedades en [NOVEDADES.md](NOVEDADES.md)
+**Versión 1.6** · novedades en [NOVEDADES.md](NOVEDADES.md)
 
 **Portada en línea:** <https://eloiaa-hub.github.io/Mol3D/>
 
@@ -27,7 +27,10 @@ Funciona en el navegador (Chrome, Edge o Firefox), sin instalar nada y **sin con
 - **MUEBLECAD 2D integrado**: editar los bocetos con sus herramientas y cotas, plano de alzado, planta y perfil con aristas ocultas, y sección o cara a DXF para la Suite CNC.
 - Sólidos exactos y mallas se pueden combinar en booleanas (con Manifold).
 - **Medir** distancias, radios, áreas y ángulos; **vista en sección**; **reproducir el historial** paso a paso.
-- **Exportar**: **STL** (impresión 3D), **OBJ** (Blender), **STEP** (Fusion, FreeCAD, SolidWorks, SolidCraft) y **SolidCraft** (`.sc` o JSON plano). **Importar** STEP y STL. Imagen PNG.
+- **Suite CNC**: G-code ISO de acabado 3D con fresa de bola y mapa de alturas; sección y cara a DXF.
+- **Ejercicios guiados** con comprobación automática (tamaño, volumen, operaciones) y hoja imprimible.
+- **Texto** en el boceto para rótulos; **extruir caras** en las mallas de subdivisión.
+- **Exportar**: **STL** (impresión 3D), **3MF**, **OBJ** (Blender), **STEP** (Fusion, FreeCAD, SolidWorks, SolidCraft) y **SolidCraft** (`.sc` o JSON plano). **Importar** STEP y STL. Imagen PNG.
 - Proyecto en **JSON** con todo el historial; se guarda una copia automática en el navegador.
 
 ## Archivos

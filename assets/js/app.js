@@ -9,7 +9,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
-const VERSION = '1.5';
+const VERSION = '1.6';
 const T = window.THREE;
 
 /* ===================== UTILIDADES ===================== */
@@ -742,6 +742,26 @@ function jaulaBase(p) {
   }
   return { V, F };
 }
+// extruye un grupo de caras de la jaula: las caras suben a lo largo de su normal y se cierran los lados
+function normalCara(V, f) {
+  let n = [0, 0, 0];
+  for (let i = 0; i < f.length; i++) { const a = V[f[i]], b = V[f[(i + 1) % f.length]]; n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]); }
+  return v3.norm(n);
+}
+function extruirCaras(V, F, S, dist) {
+  V = V.map(p => p.slice()); F = F.map(f => f.slice());
+  const sel = new Set(S.filter(i => i >= 0 && i < F.length));
+  if (!sel.size || !dist) return { V, F };
+  const nv = new Map(), suma = new Map();
+  sel.forEach(fi => { const n = normalCara(V, F[fi]); F[fi].forEach(v => suma.set(v, v3.sum(suma.get(v) || [0, 0, 0], n))); });
+  suma.forEach((n, v) => { const nn = v3.norm(n); nv.set(v, V.length); V.push(v3.sum(V[v], v3.esc(nn, dist))); });
+  const dirigidas = new Set();
+  sel.forEach(fi => F[fi].forEach((a, k) => dirigidas.add(a + '>' + F[fi][(k + 1) % F[fi].length])));
+  const lados = [];
+  sel.forEach(fi => F[fi].forEach((a, k) => { const b = F[fi][(k + 1) % F[fi].length]; if (!dirigidas.has(b + '>' + a)) lados.push([a, b, nv.get(b), nv.get(a)]); }));
+  sel.forEach(fi => { F[fi] = F[fi].map(v => nv.get(v)); });
+  return { V, F: F.concat(lados) };
+}
 // aristas únicas de una jaula (para dibujarla)
 function aristasJaula(F) {
   const s = new Set(), r = [];
@@ -1272,7 +1292,7 @@ const TIPOS = {
   jaula: {
     nombre: 'Malla de subdivisión', icono: '◈', grupo: 'Orgánico', edita: 'jaula',
     ayuda: 'Una jaula de pocos puntos que se suaviza (Catmull-Clark). Arrastra los vértices de la jaula para modelar formas orgánicas.',
-    nuevo: () => ({ base: 'caja', ancho: 60, fondo: 40, alto: 40, radio: 30, radio2: 10, sx: 2, sy: 2, sz: 2, lados: 8, niveles: 2, simetria: true, mov: {}, pos: [0, 0, 20], op: 'nuevo', objetivo: '', color: '' }),
+    nuevo: () => ({ base: 'caja', ancho: 60, fondo: 40, alto: 40, radio: 30, radio2: 10, sx: 2, sy: 2, sz: 2, lados: 8, niveles: 2, simetria: true, mov: {}, extrusiones: [], pos: [0, 0, 20], op: 'nuevo', objetivo: '', color: '' }),
     campos: [
       { k: 'base', t: 'selimg', img: 'jaula', et: 'Forma de partida', op: [['caja', 'Caja'], ['esfera', 'Esfera (caja redondeada)'], ['cilindro', 'Cilindro'], ['toro', 'Toro (rosco)'], ['plano', 'Plano (lámina)']] },
       { k: 'ancho', t: 'num', et: 'Ancho (X)', u: 'mm', min: 0.1, si: o => o.base === 'caja' || o.base === 'plano' },
@@ -1287,7 +1307,7 @@ const TIPOS = {
       { k: 'niveles', t: 'int', et: 'Suavizado (niveles)', min: 0, max: 4 },
       { k: 'simetria', t: 'bool', et: 'Simetría izquierda-derecha (X)', ayuda: 'Al mover un vértice se mueve también su simétrico' },
       v3campo('pos', 'Posición'),
-      { k: 'reiniciar', t: 'accion', et: 'Deshacer los movimientos de la jaula', fn: 'reiniciarJaula' },
+      { k: 'reiniciar', t: 'accion', et: 'Deshacer los movimientos y extrusiones de la jaula', fn: 'reiniciarJaula' },
       ...CAMPOS_OP,
     ],
     evaluar(o, ctx) {
@@ -1462,10 +1482,18 @@ function aristasOp(o, ctx, tipo) {
   if (!mk.IsDone()) throw new Error((tipo === 'redondeo' ? 'el radio' : 'la distancia') + ' es demasiado grande para alguna arista');
   ctx.cuerpos.set(c.id, Object.assign({}, c, { forma: mk.Shape() }));
 }
+// jaula con sus extrusiones y los movimientos de vértices (los vértices nuevos se mueven al crearse)
+function topologiaJaula(o, conMov) {
+  const j = jaulaBase(o), mov = conMov ? (o.mov || {}) : {};
+  let V = j.V.map(p => p.slice()), F = j.F;
+  const aplicar = desde => { for (let i = desde; i < V.length; i++) { const d = mov[i]; if (d) V[i] = v3.sum(V[i], d); } };
+  aplicar(0);
+  for (const ex of (o.extrusiones || [])) { const n0 = V.length; ({ V, F } = extruirCaras(V, F, ex.caras || [], ex.dist || 0)); aplicar(n0); }
+  return { V, F };
+}
 function jaulaMovida(o) {
-  const j = jaulaBase(o);
-  const V = j.V.map((p, i) => { const d = o.mov && o.mov[i]; return v3.sum(d ? v3.sum(p, d) : p, o.pos || [0, 0, 0]); });
-  return { V, F: j.F, base: j.V };
+  const t = topologiaJaula(o, true), r = topologiaJaula(o, false), pos = o.pos || [0, 0, 0];
+  return { V: t.V.map(p => v3.sum(p, pos)), F: t.F, base: r.V };
 }
 // referencias de una operación a otras (para comprobar el orden del historial)
 function refsDe(o) {
@@ -1788,7 +1816,7 @@ function dialogoVariables() {
     const rep = copia.map(v => v.nombre).filter((n, i, a) => a.indexOf(n) !== i);
     if (malos.length) { $('#vMsg').textContent = 'Nombres no válidos: ' + malos.join(', ') + ' (letras, números y _, empezando por letra; no pueden ser nombres de funciones)'; return; }
     if (rep.length) { $('#vMsg').textContent = 'Nombres repetidos: ' + rep.join(', '); return; }
-    D.variables = copia; cerrarDialogo(); guardarPaso(); actualizarTodo(); aviso('Variables aplicadas');
+    D.variables = copia; cerrarDialogo(); guardarPaso(); actualizarConAviso(); aviso('Variables aplicadas');
   };
 }
 
@@ -2090,6 +2118,7 @@ const HERR_BOCETO = [
   ['circulo', '◯', 'Círculo (C): centro y radio'],
   ['rectangulo', '▭', 'Rectángulo (R): dos esquinas'],
   ['poligono', '⬡', 'Polígono regular (P): centro y vértice'],
+  ['texto', 'T', 'Texto (T): pincha donde empieza y escribe; se convierte en contornos'],
 ];
 const HERR_GLOBALES = { caraDXF: ev => clicCaraDXF(ev), medir: ev => clicMedir(ev), bocetoCara: ev => clicBocetoCara(ev) };
 const ED = { selRestr: [], etiquetas: [], arrastre: null, dibujo: null, abajo: null, ayudante: null, inicioTc: null, aristasCache: null, carasCache: null, vivoPend: false, lados: 6, modoTc: 'translate' };
@@ -2157,6 +2186,7 @@ function edicionBoceto(o) {
   rejillaPlano(fr);
   const pts = [], col = [];
   o.curvas.forEach((c, ci) => c.pts.forEach((p, pi) => {
+    if (c.texto && ci !== UI.curva) return; // los contornos de texto tienen muchos puntos: solo se ven al elegirlos
     pts.push(a3d(fr, p));
     col.push(ci === UI.curva && pi === UI.punto ? '#ff8a00' : ci === UI.curva ? '#1f6fd1' : '#9fb4cf');
   }));
@@ -2170,8 +2200,23 @@ function edicionPuntos(o) {
   G.edicion.add(puntosDe(o.pts, col, 12));
   if (UI.punto >= 0 && o.pts[UI.punto]) colocarGizmo(o.pts[UI.punto]); else G.tc.detach();
 }
+function centroCara(V, f) { return v3.esc(f.reduce((s, k) => v3.sum(s, V[k]), [0, 0, 0]), 1 / f.length); }
 function edicionJaula(o) {
   const j = jaulaMovida(o);
+  if (ED.modoJaula === 'caras') {
+    UI.carasJ = (UI.carasJ || []).filter(i => i < j.F.length);
+    const ix = [], pos = [];
+    j.V.forEach(p => pos.push(...p));
+    UI.carasJ.forEach(fi => { const f = j.F[fi]; for (let k = 1; k < f.length - 1; k++) ix.push(f[0], f[k], f[k + 1]); });
+    if (ix.length) {
+      const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setIndex(ix);
+      const me = new T.Mesh(geo, new T.MeshBasicMaterial({ color: 0xff8a00, transparent: true, opacity: 0.45, side: T.DoubleSide, depthTest: false }));
+      me.userData.propio = true; me.renderOrder = 8; G.edicion.add(me);
+    }
+    G.edicion.add(puntosDe(j.F.map(f => centroCara(j.V, f)), j.F.map((f, i) => UI.carasJ.includes(i) ? '#ff8a00' : '#7aa7e0'), 8));
+    G.tc.detach();
+    return;
+  }
   const col = j.V.map((p, i) => UI.puntos.includes(i) ? '#ff8a00' : '#1f6fd1');
   G.edicion.add(puntosDe(j.V, col, 10));
   if (UI.puntos.length) colocarGizmo(v3.esc(UI.puntos.reduce((s, i) => v3.sum(s, j.V[i]), [0, 0, 0]), 1 / UI.puntos.length));
@@ -2259,7 +2304,9 @@ function pintarBarraEdicion() {
   } else if (te === 'mover') {
     h += '<span class="grupo-ed"><button data-tc="translate" class="' + (ED.modoTc === 'translate' ? 'activo' : '') + '" title="Mover (G)">✥ Mover</button><button data-tc="rotate" class="' + (ED.modoTc === 'rotate' ? 'activo' : '') + '" title="Girar (R)">⟲ Girar</button></span>';
   } else if (te === 'jaula') {
-    h += '<span class="nota-ed">Clic: elegir vértice · Mayús+clic: varios · Ctrl+A: todos · arrastra las flechas para mover</span>';
+    h += '<span class="grupo-ed"><button data-mj="vertices" class="' + (ED.modoJaula !== 'caras' ? 'activo' : '') + '" title="Elegir y mover vértices">• Vértices</button><button data-mj="caras" class="' + (ED.modoJaula === 'caras' ? 'activo' : '') + '" title="Elegir caras para extruirlas (sacar patas, brazos, asas…)">▣ Caras</button></span>';
+    if (ED.modoJaula === 'caras') h += '<span class="nota-ed">Clic en el punto de una cara · Mayús+clic: varias</span><label class="mini">Distancia <input type="number" id="edDistJ" step="1" value="' + (ED.distJ || 15) + '"> mm</label><button id="edExtruirJ" class="primario"' + ((UI.carasJ || []).length ? '' : ' disabled') + '>⬆ Extruir caras</button>';
+    else h += '<span class="nota-ed">Clic: elegir vértice · Mayús+clic: varios · Ctrl+A: todos · arrastra las flechas para mover</span>';
   } else if (te === 'puntos') {
     h += '<span class="nota-ed">Clic: elegir punto · flechas: moverlo · doble clic en la curva: añadir punto · Supr: borrar</span>';
   } else if (te === 'sdf') {
@@ -2273,6 +2320,9 @@ function pintarBarraEdicion() {
   b.innerHTML = h;
   b.querySelectorAll('[data-herr]').forEach(x => x.onclick = () => { if (ED.dibujo) terminarDibujo(); UI.herramienta = x.dataset.herr; ED.selRestr = []; construirEdicion(); });
   b.querySelectorAll('[data-tc]').forEach(x => x.onclick = () => { ED.modoTc = x.dataset.tc; construirEdicion(); });
+  b.querySelectorAll('[data-mj]').forEach(x => x.onclick = () => { ED.modoJaula = x.dataset.mj; UI.puntos = []; construirEdicion(); });
+  const dj = $('#edDistJ'); if (dj) dj.onchange = () => { ED.distJ = +dj.value || 15; };
+  const xj = $('#edExtruirJ'); if (xj) xj.onclick = () => extruirCarasJaula(o);
   const l = $('#edLados'); if (l) l.onchange = () => { ED.lados = clamp(parseInt(l.value, 10) || 6, 3, 64); };
   const im = $('#edIman'); if (im) im.onchange = () => { UI.rejilla = im.checked; lsSet('mol3d_iman', UI.rejilla ? '1' : '0'); };
   const pa = $('#edPaso'); if (pa) pa.onchange = () => { UI.paso = Math.max(0.01, parseFloat(pa.value) || 1); lsSet('mol3d_paso', UI.paso); };
@@ -2375,6 +2425,13 @@ function clicVista(ev) {
     const i = masCercano(ev, o.pts, 12);
     if (G.tc.dragging) return;
     UI.punto = i; construirEdicion(); pintarPropiedades();
+  } else if (te === 'jaula' && ED.modoJaula === 'caras') {
+    const j = jaulaMovida(o), i = masCercano(ev, j.F.map(f => centroCara(j.V, f)), 14);
+    UI.carasJ = UI.carasJ || [];
+    if (i < 0) { if (!ev.shiftKey) UI.carasJ = []; }
+    else if (ev.shiftKey) UI.carasJ = UI.carasJ.includes(i) ? UI.carasJ.filter(x => x !== i) : UI.carasJ.concat(i);
+    else UI.carasJ = [i];
+    construirEdicion();
   } else if (te === 'jaula') {
     const j = jaulaMovida(o), i = masCercano(ev, j.V, 10);
     if (i < 0) { if (!ev.shiftKey) UI.puntos = []; }
@@ -2417,6 +2474,7 @@ function clicBoceto(ev, o) {
   const q = imanBoceto(ev, o, fr, iman(p0));
   const h = UI.herramienta;
   if (h.startsWith('r:')) { clicRestriccion(ev, o); return; }
+  if (h === 'texto') { dialogoTexto(o, q); return; }
   if (h === 'sel') {
     // ¿clic en la etiqueta de una restricción?
     if (ED.etiquetas && ED.etiquetas.length) { const k = masCercano(ev, ED.etiquetas.map(e => e.p), 14); if (k >= 0) { UI.restr = ED.etiquetas[k].i; UI.curva = -1; UI.punto = -1; construirEscena(); pintarPropiedades(); return; } }
@@ -2545,7 +2603,7 @@ function cambioGizmo() {
   if (te === 'puntos' && UI.punto >= 0) o.pts[UI.punto] = [r3(p.x), r3(p.y), r3(p.z)];
   else if (te === 'jaula') {
     const d = [p.x - ED.inicioTc.pos.x, p.y - ED.inicioTc.pos.y, p.z - ED.inicioTc.pos.z];
-    const base = jaulaBase(o).V, sim = o.simetria ? simetricos(base) : null;
+    const base = topologiaJaula(o, false).V, sim = o.simetria ? simetricos(base) : null;
     const mov = clonar(ED.inicioTc.mov);
     const suma = (i, dd) => { const a = mov[i] || [0, 0, 0]; mov[i] = [r3(a[0] + dd[0]), r3(a[1] + dd[1]), r3(a[2] + dd[2])]; };
     UI.puntos.forEach(i => {
@@ -2577,7 +2635,7 @@ function teclaVista(ev) {
     if (ev.key.toLowerCase() === 's') { ev.preventDefault(); guardarProyecto(); return; }
     if (ev.key.toLowerCase() === 'a') {
       const o = UI.edita && opPorId(UI.edita);
-      if (o && tipoEdicion(o) === 'jaula') { ev.preventDefault(); UI.puntos = jaulaBase(o).V.map((_, i) => i); construirEdicion(); }
+      if (o && tipoEdicion(o) === 'jaula') { ev.preventDefault(); if (ED.modoJaula === 'caras') UI.carasJ = jaulaMovida(o).F.map((_, i) => i); else UI.puntos = jaulaMovida(o).V.map((_, i) => i); construirEdicion(); }
       return;
     }
   }
@@ -2605,7 +2663,7 @@ function teclaVista(ev) {
     return;
   }
   if (te === 'boceto') {
-    const k = { v: 'sel', l: 'polilinea', s: 'spline', n: 'nurbs', a: 'arco', c: 'circulo', r: 'rectangulo', p: 'poligono' }[ev.key.toLowerCase()];
+    const k = { v: 'sel', l: 'polilinea', s: 'spline', n: 'nurbs', a: 'arco', c: 'circulo', r: 'rectangulo', p: 'poligono', t: 'texto' }[ev.key.toLowerCase()];
     if (k) { if (ED.dibujo) terminarDibujo(); UI.herramienta = k; construirEdicion(); return; }
   }
   if (te === 'mover') {
@@ -2613,6 +2671,18 @@ function teclaVista(ev) {
     if (ev.key.toLowerCase() === 'r') { ED.modoTc = 'rotate'; construirEdicion(); return; }
   }
   if (ev.key.toLowerCase() === 'f') camara('encuadrar');
+}
+
+function extruirCarasJaula(o) {
+  const caras = (UI.carasJ || []).slice(); if (!caras.length) return;
+  if (o.simetria) {
+    // también la cara simétrica (respecto a X = 0, en la forma sin mover)
+    const t = topologiaJaula(o, false), cs = t.F.map(f => centroCara(t.V, f));
+    caras.slice().forEach(fi => { const c = cs[fi]; if (Math.abs(c[0]) < 1e-6) return; const k = cs.findIndex(q => Math.abs(q[0] + c[0]) < 1e-4 && Math.abs(q[1] - c[1]) < 1e-4 && Math.abs(q[2] - c[2]) < 1e-4); if (k >= 0 && !caras.includes(k)) caras.push(k); });
+  }
+  o.extrusiones = (o.extrusiones || []).concat([{ caras, dist: ED.distJ || 15 }]);
+  guardarPaso(); actualizarTodo();
+  aviso('Caras extruidas (' + caras.length + '). Ahora puedes mover los vértices nuevos en «• Vértices»');
 }
 
 /* ===================== COTAS Y RESTRICCIONES DEL BOCETO =====================
@@ -2868,11 +2938,97 @@ function enlazarPanelRestricciones(cont, o) {
   });
 }
 
+/* ===================== TEXTO EN EL BOCETO =====================
+   El texto se dibuja en un lienzo con la fuente elegida y se calcan sus contornos (marching squares)
+   con simplificación de Douglas-Peucker. Cada contorno es una polilínea cerrada: las letras con hueco
+   (o, a, e…) quedan como agujeros al extruir. */
+function contornosTexto(txt, fuente, negrita, cursiva, alto) {
+  const lineas = String(txt).split('\n');
+  const fs = 220, pad = 24;
+  const cv = document.createElement('canvas'), x = cv.getContext('2d');
+  const f = (cursiva ? 'italic ' : '') + (negrita ? 'bold ' : '') + fs + 'px "' + fuente.replace(/"/g, '') + '", sans-serif';
+  x.font = f;
+  const anchos = lineas.map(l => x.measureText(l).width), interl = fs * 1.15;
+  const W = Math.ceil(Math.max(1, ...anchos)) + pad * 2, H = Math.ceil(interl * lineas.length) + pad * 2;
+  if (W * H > 3e7) throw new Error('el texto es demasiado largo');
+  cv.width = W; cv.height = H;
+  x.font = f; x.fillStyle = '#000'; x.textBaseline = 'alphabetic';
+  lineas.forEach((l, i) => x.fillText(l, pad, pad + fs * 0.92 + i * interl));
+  const d = x.getImageData(0, 0, W, H).data;
+  const den = (i, j) => (i < 0 || j < 0 || i >= W || j >= H) ? false : d[(j * W + i) * 4 + 3] > 127;
+  // marching squares: segmentos entre puntos medios de las aristas de cada celda
+  const segs = new Map(), clave = (a, b) => a + ',' + b;
+  const anade = (a, b) => { segs.set(clave(a[0], a[1]), b); };
+  for (let j = -1; j < H; j++) for (let i = -1; i < W; i++) {
+    const tl = den(i, j), tr = den(i + 1, j), br = den(i + 1, j + 1), bl = den(i, j + 1);
+    const c = (tl ? 8 : 0) | (tr ? 4 : 0) | (br ? 2 : 0) | (bl ? 1 : 0);
+    if (c === 0 || c === 15) continue;
+    // puntos medios (en coordenadas ×2 para que sean enteros): arriba, derecha, abajo, izquierda
+    const T_ = [2 * i + 1, 2 * j], R_ = [2 * i + 2, 2 * j + 1], B_ = [2 * i + 1, 2 * j + 2], L_ = [2 * i, 2 * j + 1];
+    // sentido: el interior queda a la izquierda
+    switch (c) {
+      case 1: anade(L_, B_); break; case 2: anade(B_, R_); break; case 3: anade(L_, R_); break;
+      case 4: anade(R_, T_); break; case 5: anade(L_, T_); anade(R_, B_); break; case 6: anade(B_, T_); break;
+      case 7: anade(L_, T_); break; case 8: anade(T_, L_); break; case 9: anade(T_, B_); break;
+      case 10: anade(T_, R_); anade(B_, L_); break; case 11: anade(T_, R_); break; case 12: anade(R_, L_); break;
+      case 13: anade(R_, B_); break; case 14: anade(B_, L_); break;
+    }
+  }
+  const lazos = [];
+  const usados = new Set();
+  for (const [k0] of segs) {
+    if (usados.has(k0)) continue;
+    const lazo = []; let k = k0, n = 0;
+    while (!usados.has(k) && segs.has(k) && n++ < 1e6) { usados.add(k); const [a, b] = k.split(',').map(Number); lazo.push([a / 2, b / 2]); const sig = segs.get(k); k = clave(sig[0], sig[1]); }
+    if (lazo.length >= 4) lazos.push(lazo);
+  }
+  // simplificar y pasar a mm (y hacia arriba)
+  const esc = alto / fs;
+  const base = pad + fs * 0.92;
+  return lazos.map(l => douglasCerrado(l, 0.7).map(p => [+((p[0] - pad) * esc).toFixed(3), +((base - p[1]) * esc).toFixed(3)])).filter(l => l.length >= 3 && Math.abs(areaPoligono(l)) > (alto * alto) * 1e-4);
+}
+function douglasCerrado(pts, tol) {
+  // se parte por el punto más lejano del primero y se simplifica cada mitad
+  let far = 0, dm = -1; pts.forEach((p, i) => { const d = Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]); if (d > dm) { dm = d; far = i; } });
+  const a = douglas(pts.slice(0, far + 1), tol), b = douglas(pts.slice(far).concat([pts[0]]), tol);
+  return a.slice(0, -1).concat(b.slice(0, -1));
+}
+function douglas(P, tol) {
+  if (P.length < 3) return P.slice();
+  const A = P[0], B = P[P.length - 1], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1e-9;
+  let mi = 0, md = -1;
+  for (let i = 1; i < P.length - 1; i++) { const d = Math.abs((P[i][0] - A[0]) * dy - (P[i][1] - A[1]) * dx) / L; if (d > md) { md = d; mi = i; } }
+  if (md <= tol) return [A, B];
+  return douglas(P.slice(0, mi + 1), tol).slice(0, -1).concat(douglas(P.slice(mi), tol));
+}
+function dialogoTexto(o, punto) {
+  const g = (k, d) => lsGet('mol3d_txt_' + k, d);
+  const fuentes = ['Arial', 'Arial Black', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Georgia', 'Times New Roman', 'Courier New', 'Impact', 'Comic Sans MS', 'DejaVu Sans', 'Liberation Sans', 'Ubuntu', 'Segoe UI'];
+  dialogo('T Texto en el boceto', '<p class="nota">El texto se convierte en contornos cerrados en el boceto (u, v), con la esquina de abajo a la izquierda en el punto pinchado. Usa las fuentes instaladas en este ordenador.</p>' +
+    '<label class="fila col"><span>Texto (varias líneas con Intro)</span><textarea id="tTxt" rows="2">' + esc(g('t', 'Mol3D')) + '</textarea></label>' +
+    '<label class="fila"><span>Fuente</span><input type="text" id="tFuente" list="tListaF" value="' + esc(g('f', 'Arial Black')) + '"><datalist id="tListaF">' + fuentes.map(f => '<option value="' + f + '">').join('') + '</datalist></label>' +
+    '<label class="fila"><span>Alto de las letras</span><span class="con-u"><input type="number" id="tAlto" step="1" value="' + g('h', 20) + '"><i>mm</i></span></label>' +
+    '<label class="fila chk"><input type="checkbox" id="tNeg"' + (g('n', '1') === '1' ? ' checked' : '') + '> Negrita</label><label class="fila chk"><input type="checkbox" id="tCur"' + (g('c', '0') === '1' ? ' checked' : '') + '> Cursiva</label>' +
+    '<p class="nota" id="tInfo"></p><button id="tOk" class="primario ancho">✓ Poner el texto</button>');
+  $('#tOk').onclick = () => {
+    const t = $('#tTxt').value, f = $('#tFuente').value || 'Arial', h = Math.max(0.5, +$('#tAlto').value || 20), n = $('#tNeg').checked, c = $('#tCur').checked;
+    lsSet('mol3d_txt_t', t); lsSet('mol3d_txt_f', f); lsSet('mol3d_txt_h', h); lsSet('mol3d_txt_n', n ? '1' : '0'); lsSet('mol3d_txt_c', c ? '1' : '0');
+    if (!t.trim()) { $('#tInfo').textContent = 'Escribe un texto'; return; }
+    let L;
+    try { L = contornosTexto(t, f, n, c, h); } catch (e) { $('#tInfo').textContent = 'Error: ' + e.message; return; }
+    if (!L.length) { $('#tInfo').textContent = 'No ha salido ningún contorno (¿la fuente existe?)'; return; }
+    L.forEach(l => o.curvas.push({ tipo: 'polilinea', cerrada: true, pts: l.map(p => [+(p[0] + punto[0]).toFixed(3), +(p[1] + punto[1]).toFixed(3)]), texto: true }));
+    cerrarDialogo(); UI.herramienta = 'sel'; guardarPaso(); actualizarTodo();
+    aviso('Texto puesto: ' + L.length + ' contornos. Extrúyelo (resta o suma) para un rótulo');
+  };
+}
+
 /* ===================== INTERFAZ ===================== */
 function actualizarTodo() {
   try { regenerar(); } catch (e) { console.error(e); aviso('Error al regenerar: ' + esc(textoError(e))); }
   construirEscena();
   pintarVariables();
+  pintarEjercicio();
   pintarHistorial();
   pintarPropiedades();
   pintarEstado();
@@ -3050,8 +3206,14 @@ function campoHTML(o, c) {
   return '';
 }
 function colorActual(o) { const c = ESTADO.cuerpos.get(o.id); return (c && c.color) || o.color || '#c9a27a'; }
+// si el modelo tarda en regenerarse, se enseña «Calculando…» antes de empezar (la ventana espera mientras tanto)
+function actualizarConAviso() {
+  if ((ESTADO.ms || 0) < 250) { actualizarTodo(); return; }
+  const c = $('#calculando'); c.classList.remove('oculto');
+  setTimeout(() => { try { actualizarTodo(); } finally { c.classList.add('oculto'); } }, 40);
+}
 function enlazarCampos(cont, o) {
-  const cambio = () => { guardarPaso(); actualizarTodo(); };
+  const cambio = () => { guardarPaso(); actualizarConAviso(); };
   cont.querySelectorAll('[data-k]').forEach(el => {
     const k = el.dataset.k, t = el.dataset.t;
     const ev = (el.tagName === 'SELECT' || t === 'bool' || t === 'multi') ? 'change' : (t === 'color' ? 'change' : 'change');
@@ -3169,7 +3331,9 @@ function enlazarPanelPuntos3d(cont, o) {
 /* ----- jaula: vértices elegidos ----- */
 function panelJaula(o) {
   const n = UI.edita === o.id ? UI.puntos.length : 0, movidos = Object.keys(o.mov || {}).length;
-  let h = '<div class="sub"><div class="tit-sub">Jaula</div><p class="nota">' + jaulaBase(o).V.length + ' vértices · ' + movidos + ' movidos' + (n ? ' · <b>' + n + ' elegidos</b>' : '') + '</p>';
+  const ex = (o.extrusiones || []).length;
+  let h = '<div class="sub"><div class="tit-sub">Jaula</div><p class="nota">' + jaulaMovida(o).V.length + ' vértices · ' + movidos + ' movidos · ' + ex + ' extrusion' + (ex === 1 ? '' : 'es') + (n ? ' · <b>' + n + ' elegidos</b>' : '') + '</p>' +
+    (ex ? '<button class="ancho" id="jQuitarEx" title="Quita la última extrusión de caras">↶ Quitar la última extrusión</button>' : '');
   if (n) {
     const j = jaulaMovida(o), c = v3.esc(UI.puntos.reduce((s, i) => v3.sum(s, j.V[i]), [0, 0, 0]), 1 / n);
     h += '<div class="fila vec"><span>' + (n > 1 ? 'Centro' : 'Vértice') + ' <i>mm</i></span><span class="tres">' + [0, 1, 2].map(i => '<input type="number" step="any" data-jv="' + i + '" value="' + +c[i].toFixed(3) + '">').join('') + '</span></div>';
@@ -3198,6 +3362,7 @@ function enlazarPanelJaula(cont, o) {
     const j = jaulaMovida(o), n = UI.puntos.length, c = v3.esc(UI.puntos.reduce((s, i) => v3.sum(s, j.V[i]), [0, 0, 0]), 1 / n), k = +el.dataset.jesc;
     aplicar(p => v3.sum(c, v3.esc(v3.res(p, c), k))); ok();
   });
+  const qx = $('#jQuitarEx'); if (qx) qx.onclick = () => { const nAntes = jaulaMovida(o).V.length; o.extrusiones.pop(); const nDesp = jaulaMovida(o).V.length; for (const k in o.mov || {}) if (+k >= nDesp) delete o.mov[k]; UI.carasJ = []; void nAntes; ok(); };
   const r = $('#jRestaurar'); if (r) r.onclick = () => { UI.puntos.forEach(i => { delete o.mov[i]; }); ok(); };
 }
 /* ----- elementos de la forma implícita ----- */
@@ -3254,7 +3419,7 @@ const ACCIONES = {
     o.pts = pts; o.curva = 'spline'; o.cerrada = false; UI.punto = -1;
     guardarPaso(); actualizarTodo(); camara('encuadrar');
   },
-  reiniciarJaula(o) { if (!Object.keys(o.mov || {}).length || confirm('¿Volver la jaula a su forma de partida?')) { o.mov = {}; UI.puntos = []; guardarPaso(); actualizarTodo(); } },
+  reiniciarJaula(o) { if ((!Object.keys(o.mov || {}).length && !(o.extrusiones || []).length) || confirm('¿Volver la jaula a su forma de partida (sin movimientos ni extrusiones)?')) { o.mov = {}; o.extrusiones = []; UI.puntos = []; UI.carasJ = []; guardarPaso(); actualizarTodo(); } },
   async importarArchivo(o) {
     const f = await abrirArchivo('.step,.stp,.stl', false);
     if (!f) return;
@@ -3771,6 +3936,274 @@ function clicBocetoCara(ev) {
   }
 }
 
+/* ===================== DE MOL3D A LA SUITE CNC =====================
+   Mapa de alturas de los cuerpos visibles (z máxima en cada punto de una rejilla, vista desde arriba)
+   y G-code ISO de acabado en zigzag con fresa de bola, para el Simulador 3D de la Suite.
+   Convenciones de la Suite: N de 10 en 10, G71 (mm), T101 M06, comentarios con «;», bajada con avance reducido, M05 + M30. */
+function mapaAlturas(mallas, paso, margen) {
+  const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+  mallas.forEach(m => { for (let i = 0; i < m.pos.length; i += 3) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], m.pos[i + k]); mx[k] = Math.max(mx[k], m.pos[i + k]); } });
+  const x0 = mn[0] - margen, y0 = mn[1] - margen;
+  const nx = Math.ceil((mx[0] + margen - x0) / paso) + 1, ny = Math.ceil((mx[1] + margen - y0) / paso) + 1;
+  if (nx * ny > 6e6) throw new Error('la rejilla sale demasiado fina (' + nx + ' × ' + ny + '): aumenta el paso');
+  const fondo = mn[2];
+  const h = new Float32Array(nx * ny).fill(fondo);
+  for (const m of mallas) {
+    const P = m.pos, I = m.idx;
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+      const ax = P[a], ay = P[a + 1], az = P[a + 2], bx = P[b], by = P[b + 1], bz = P[b + 2], cx = P[c], cy = P[c + 1], cz = P[c + 2];
+      const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy); if (Math.abs(den) < 1e-12) continue;
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - x0) / paso)), i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx, cx) - x0) / paso));
+      const j0 = Math.max(0, Math.floor((Math.min(ay, by, cy) - y0) / paso)), j1 = Math.min(ny - 1, Math.ceil((Math.max(ay, by, cy) - y0) / paso));
+      for (let j = j0; j <= j1; j++) {
+        const y = y0 + j * paso;
+        for (let i = i0; i <= i1; i++) {
+          const x = x0 + i * paso;
+          const l1 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / den, l2 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / den, l3 = 1 - l1 - l2;
+          if (l1 < -1e-9 || l2 < -1e-9 || l3 < -1e-9) continue;
+          const z = l1 * az + l2 * bz + l3 * cz, k = j * nx + i;
+          if (z > h[k]) h[k] = z;
+        }
+      }
+    }
+  }
+  return { h, nx, ny, x0, y0, paso, zmin: fondo, zmax: mx[2], caja: { min: mn, max: mx } };
+}
+// altura de la punta de una fresa de bola de radio r que toca la superficie desde arriba
+function compensarBola(M, r) {
+  const { h, nx, ny, paso } = M, k = Math.ceil(r / paso), out = new Float32Array(nx * ny), dis = [];
+  for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) { const d = Math.hypot(di * paso, dj * paso); if (d <= r) dis.push([di, dj, Math.sqrt(r * r - d * d) - r]); }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    let m = -Infinity;
+    for (const [di, dj, s] of dis) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; const v = h[jj * nx + ii] + s; if (v > m) m = v; }
+    out[j * nx + i] = m;
+  }
+  return out;
+}
+function gcodeAcabado(p) {
+  const mallas = cuerposVisibles().filter(c => !c.abierta).map(c => mallaCuerpo(c, true));
+  if (!mallas.length) throw new Error('no hay cuerpos visibles');
+  const r = p.diam / 2;
+  const M = mapaAlturas(mallas, p.muestreo, r + 1);
+  const Z = compensarBola(M, r);
+  const ztop = M.zmax, zbase = M.zmin;
+  const ox = M.caja.min[0], oy = M.caja.min[1];
+  const z0 = p.cero === 'arriba' ? ztop : zbase;
+  const n3 = v => (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3).replace(/\.?0+$/, '') || '0';
+  const L = []; let N = 10;
+  const B = s => { L.push('N' + N + ' ' + s); N += 10; };
+  L.push('; Mol3D — Por Eloi A.A. · acabado en zigzag con fresa de bola');
+  L.push('; Modelo: ' + (D.nombre || '') + ' · ' + new Date().toLocaleDateString('es-ES'));
+  L.push('; Cero pieza: X0 Y0 en la esquina de abajo a la izquierda de la caja del modelo; Z0 ' + (p.cero === 'arriba' ? 'arriba del modelo (la pieza queda en Z negativas)' : 'en la mesa (abajo del modelo)'));
+  L.push('; Tamaño: ' + fmt(M.caja.max[0] - M.caja.min[0], 2) + ' x ' + fmt(M.caja.max[1] - M.caja.min[1], 2) + ' x ' + fmt(ztop - zbase, 2) + ' mm · fresa de bola Ø' + p.diam + ' · paso lateral ' + p.pasoLat + ' mm · pasadas en ' + p.dir);
+  B('G71 G90 ; milimetros, cotas absolutas');
+  B('T' + p.T + ' M06');
+  B('S' + p.S + ' M03');
+  const seg = n3(p.seguridad + (p.cero === 'arriba' ? 0 : ztop - zbase));
+  B('G00 Z' + seg);
+  const nLin = p.dir === 'X' ? M.ny : M.nx, nPun = p.dir === 'X' ? M.nx : M.ny;
+  const salto = Math.max(1, Math.round(p.pasoLat / M.paso));
+  const zEn = (a, b) => { const i = p.dir === 'X' ? b : a, j = p.dir === 'X' ? a : b; return Z[j * M.nx + i] - z0; };
+  const xyEn = (a, b) => { const i = p.dir === 'X' ? b : a, j = p.dir === 'X' ? a : b; return [M.x0 + i * M.paso - ox, M.y0 + j * M.paso - oy]; };
+  let primero = true, sentido = 1, nl = 0;
+  for (let a = 0; a < nLin; a += salto) {
+    const idx = []; for (let b = 0; b < nPun; b++) idx.push(sentido > 0 ? b : nPun - 1 - b);
+    // quitar los puntos intermedios alineados (mismo tramo recto en z)
+    const pts = idx.map(b => { const q = xyEn(a, b); return [q[0], q[1], zEn(a, b)]; });
+    const quedan = [pts[0]];
+    for (let k = 1; k < pts.length - 1; k++) {
+      const A = quedan[quedan.length - 1], Bp = pts[k], C = pts[k + 1];
+      const t = (Math.hypot(Bp[0] - A[0], Bp[1] - A[1])) / (Math.hypot(C[0] - A[0], C[1] - A[1]) || 1);
+      if (Math.abs(A[2] + (C[2] - A[2]) * t - Bp[2]) > p.tol) quedan.push(Bp);
+    }
+    quedan.push(pts[pts.length - 1]);
+    const q0 = quedan[0];
+    if (primero) { B('G00 X' + n3(q0[0]) + ' Y' + n3(q0[1])); B('G01 Z' + n3(q0[2]) + ' F' + p.Fbajada); primero = false; }
+    else B('G01 X' + n3(q0[0]) + ' Y' + n3(q0[1]) + ' Z' + n3(q0[2]) + ' F' + p.F);
+    let ant = q0, pf = true;
+    for (let k = 1; k < quedan.length; k++) {
+      const q = quedan[k];
+      let s = 'G01';
+      if (Math.abs(q[0] - ant[0]) > 5e-4) s += ' X' + n3(q[0]);
+      if (Math.abs(q[1] - ant[1]) > 5e-4) s += ' Y' + n3(q[1]);
+      if (Math.abs(q[2] - ant[2]) > 5e-4) s += ' Z' + n3(q[2]);
+      if (pf) { s += ' F' + p.F; pf = false; }
+      if (s !== 'G01') B(s);
+      ant = q;
+    }
+    sentido = -sentido; nl++;
+  }
+  B('G00 Z' + seg);
+  B('M05');
+  B('M30');
+  return { texto: L.join('\n') + '\n', lineas: nl, bloques: (N - 10) / 10, M };
+}
+function pngAlturas(M) {
+  const cv = document.createElement('canvas'); cv.width = M.nx; cv.height = M.ny;
+  const x = cv.getContext('2d'), im = x.createImageData(M.nx, M.ny), dz = (M.zmax - M.zmin) || 1;
+  for (let j = 0; j < M.ny; j++) for (let i = 0; i < M.nx; i++) {
+    const v = Math.round((M.h[j * M.nx + i] - M.zmin) / dz * 255), k = ((M.ny - 1 - j) * M.nx + i) * 4;
+    im.data[k] = im.data[k + 1] = im.data[k + 2] = v; im.data[k + 3] = 255;
+  }
+  x.putImageData(im, 0, 0);
+  return cv;
+}
+function dialogoCNC() {
+  const g = (k, d) => { const v = lsGet('mol3d_cnc_' + k, null); return v == null ? d : v; };
+  const m = dialogo('🪚 G-code de acabado 3D', '<p class="nota">Acabado en zigzag con fresa de bola de los cuerpos visibles, vistos desde arriba (Z), para el Simulador 3D de la Suite CNC. Cero pieza: X0 Y0 en la esquina de abajo a la izquierda del modelo. No hace desbaste: es para una pieza que ya está cerca de su forma o para ver el recorrido.</p>' +
+    '<div class="col2 form-cnc">' +
+    '<label class="fila"><span>Herramienta T</span><input type="number" id="cT" value="' + g('T', 101) + '"></label>' +
+    '<label class="fila"><span>Ø fresa de bola</span><span class="con-u"><input type="number" id="cD" step="0.5" value="' + g('D', 6) + '"><i>mm</i></span></label>' +
+    '<label class="fila"><span>Paso lateral</span><span class="con-u"><input type="number" id="cP" step="0.1" value="' + g('P', 1) + '"><i>mm</i></span></label>' +
+    '<label class="fila"><span>Dirección</span><select id="cDir"><option value="X">A lo largo de X</option><option value="Y">A lo largo de Y</option></select></label>' +
+    '<label class="fila"><span>Avance F</span><span class="con-u"><input type="number" id="cF" value="' + g('F', 1500) + '"><i>mm/min</i></span></label>' +
+    '<label class="fila"><span>Avance de bajada</span><span class="con-u"><input type="number" id="cFb" value="' + g('Fb', 150) + '"><i>mm/min</i></span></label>' +
+    '<label class="fila"><span>Giro S</span><span class="con-u"><input type="number" id="cS" value="' + g('S', 18000) + '"><i>rpm</i></span></label>' +
+    '<label class="fila"><span>Altura de seguridad</span><span class="con-u"><input type="number" id="cZs" value="' + g('Zs', 10) + '"><i>mm</i></span></label>' +
+    '<label class="fila"><span>Z0</span><select id="cZ0"><option value="arriba">Arriba del modelo</option><option value="mesa">En la mesa</option></select></label>' +
+    '<label class="fila"><span>Muestreo</span><span class="con-u"><input type="number" id="cM" step="0.1" value="' + g('M', 0.5) + '"><i>mm</i></span></label>' +
+    '</div><p class="nota" id="cInfo"></p><div class="col3"><button id="cPNG">Mapa de alturas (PNG)</button><button id="cCalc">Calcular</button><button id="cGuardar" class="primario">Guardar G-code</button></div>');
+  $('#cDir').value = g('Dir', 'X'); $('#cZ0').value = g('Z0', 'arriba');
+  const leer = () => {
+    const p = { T: parseInt($('#cT').value, 10) || 101, diam: Math.max(0.1, +$('#cD').value || 6), pasoLat: Math.max(0.05, +$('#cP').value || 1), dir: $('#cDir').value, F: +$('#cF').value || 1500, Fbajada: +$('#cFb').value || 150,
+      S: +$('#cS').value || 18000, seguridad: +$('#cZs').value || 10, cero: $('#cZ0').value, muestreo: Math.max(0.05, +$('#cM').value || 0.5), tol: 0.01 };
+    [['T', p.T], ['D', p.diam], ['P', p.pasoLat], ['Dir', p.dir], ['F', p.F], ['Fb', p.Fbajada], ['S', p.S], ['Zs', p.seguridad], ['Z0', p.cero], ['M', p.muestreo]].forEach(([k, v]) => lsSet('mol3d_cnc_' + k, v));
+    return p;
+  };
+  const calcular = () => { const t0 = performance.now(); const r = gcodeAcabado(leer()); $('#cInfo').textContent = r.lineas + ' pasadas · ' + r.bloques + ' bloques · rejilla ' + r.M.nx + ' × ' + r.M.ny + ' · ' + fmt(performance.now() - t0, 0) + ' ms'; return r; };
+  $('#cCalc').onclick = () => { try { calcular(); } catch (e) { $('#cInfo').textContent = 'Error: ' + textoError(e); } };
+  $('#cGuardar').onclick = () => { try { const r = calcular(); descargar(nombreArchivo(D.nombre) + '_acabado.nc', r.texto, 'text/plain'); aviso('G-code guardado (' + r.bloques + ' bloques)'); } catch (e) { $('#cInfo').textContent = 'Error: ' + textoError(e); } };
+  $('#cPNG').onclick = () => {
+    try {
+      const p = leer(), mallas = cuerposVisibles().filter(c => !c.abierta).map(c => mallaCuerpo(c, true));
+      const M = mapaAlturas(mallas, p.muestreo, 0);
+      pngAlturas(M).toBlob(b => descargar(nombreArchivo(D.nombre) + '_alturas_' + String(p.muestreo).replace('.', ',') + 'mm.png', b), 'image/png');
+      $('#cInfo').textContent = 'Mapa de alturas: ' + M.nx + ' × ' + M.ny + ' px (1 px = ' + p.muestreo + ' mm), blanco = ' + fmt(M.zmax, 2) + ' mm, negro = ' + fmt(M.zmin, 2) + ' mm';
+    } catch (e) { $('#cInfo').textContent = 'Error: ' + textoError(e); }
+  };
+  void m;
+}
+
+/* ===================== 3MF ===================== */
+function exportar3MF() {
+  const cs = cuerposVisibles().filter(c => !c.abierta);
+  if (!cs.length) { aviso('No hay cuerpos cerrados visibles'); return; }
+  const xe = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const col = c => (/^#[0-9a-f]{6}$/i.test(c || '') ? c.toUpperCase() : '#C9A27A') + 'FF';
+  let mats = '', objs = '', items = '';
+  cs.forEach((c, i) => {
+    const m = mallaCuerpo(c, true), nom = (opPorId(c.id) || {}).nombre || c.id;
+    mats += '<base name="' + xe(nom) + '" displaycolor="' + col(c.color) + '"/>';
+    const vs = [], ts = [];
+    for (let k = 0; k < m.pos.length; k += 3) vs.push('<vertex x="' + m.pos[k].toFixed(4) + '" y="' + m.pos[k + 1].toFixed(4) + '" z="' + m.pos[k + 2].toFixed(4) + '"/>');
+    for (let k = 0; k < m.idx.length; k += 3) ts.push('<triangle v1="' + m.idx[k] + '" v2="' + m.idx[k + 1] + '" v3="' + m.idx[k + 2] + '"/>');
+    objs += '<object id="' + (i + 2) + '" type="model" name="' + xe(nom) + '" pid="1" pindex="' + i + '"><mesh><vertices>' + vs.join('') + '</vertices><triangles>' + ts.join('') + '</triangles></mesh></object>';
+    items += '<item objectid="' + (i + 2) + '"/>';
+  });
+  const modelo = '<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="es-ES" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">' +
+    '<metadata name="Title">' + xe(D.nombre) + '</metadata><metadata name="Designer">Mol3D — Por Eloi A.A.</metadata><metadata name="Application">Mol3D ' + VERSION + '</metadata>' +
+    '<resources><basematerials id="1">' + mats + '</basematerials>' + objs + '</resources><build>' + items + '</build></model>';
+  const enc = new TextEncoder();
+  const tipos = '<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>';
+  const rels = '<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>';
+  descargar(nombreArchivo(D.nombre) + '.3mf', zipSinComprimir([
+    { nombre: '[Content_Types].xml', datos: enc.encode(tipos) },
+    { nombre: '_rels/.rels', datos: enc.encode(rels) },
+    { nombre: '3D/3dmodel.model', datos: enc.encode(modelo) },
+  ]), 'model/3mf');
+  aviso('3MF guardado (' + cs.length + ' cuerpo' + (cs.length === 1 ? '' : 's') + ' con su nombre y color)');
+}
+
+/* ===================== EJERCICIOS GUIADOS =====================
+   D.ejercicio = { titulo, enunciado, maxOps, tol (%), objetivo: { volumen, tam: [x, y, z], cuerpos }, imagen (PNG en base64) }
+   El profesor lo crea a partir de su modelo; el archivo del alumnado lleva solo el enunciado y los datos para comprobar. */
+function medidasModelo() {
+  const cs = cuerposVisibles().filter(c => !c.abierta);
+  let vol = 0; const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+  cs.forEach(c => {
+    vol += c.tipo === 'brep' ? volumenB(c.forma) : volumenM(c.malla);
+    const cj = c.tipo === 'brep' ? cajaB(c.forma) : cajaPos(c.malla.pos);
+    for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], cj.min[k]); mx[k] = Math.max(mx[k], cj.max[k]); }
+  });
+  return { volumen: vol, tam: cs.length ? mx.map((v, k) => v - mn[k]) : [0, 0, 0], cuerpos: cs.length, ops: D.operaciones.filter(o => !o.suprimida).length };
+}
+function capturaModelo(ancho) {
+  const r = G.renderer, pr = r.getPixelRatio();
+  const tcv = G.tc.getHelper().visible; G.tc.getHelper().visible = false;
+  const vis = [G.edicion.visible]; G.edicion.visible = false;
+  r.setPixelRatio(1.5); ajustar3D(); r.render(G.scene, G.cam);
+  const src = r.domElement, cv = document.createElement('canvas'), k = ancho / src.width;
+  cv.width = ancho; cv.height = Math.round(src.height * k);
+  cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
+  r.setPixelRatio(pr); G.tc.getHelper().visible = tcv; G.edicion.visible = vis[0]; ajustar3D();
+  return cv.toDataURL('image/jpeg', 0.85);
+}
+function dialogoCrearEjercicio() {
+  const m = medidasModelo();
+  if (!m.cuerpos) { aviso('Primero modela la pieza del ejercicio'); return; }
+  const e = D.ejercicio || {};
+  dialogo('🎓 Crear un ejercicio con este modelo', '<p class="nota">El alumnado recibe un archivo con el enunciado, la imagen de la pieza y sus medidas, sin el historial. Con «✓ Comprobar» Mol3D compara su modelo con el tuyo: volumen, tamaño y número de operaciones.</p>' +
+    '<label class="fila"><span>Título</span><input type="text" id="eTit" value="' + esc(e.titulo || D.nombre) + '"></label>' +
+    '<label class="fila col"><span>Enunciado</span><textarea id="eEnun" rows="4">' + esc(e.enunciado || 'Modela la pieza de la imagen con las medidas del plano. Usa como mucho las operaciones indicadas.') + '</textarea></label>' +
+    '<div class="col2"><label class="fila"><span>Máx. operaciones</span><input type="number" id="eMax" min="1" value="' + (e.maxOps || m.ops) + '"></label>' +
+    '<label class="fila"><span>Tolerancia</span><span class="con-u"><input type="number" id="eTol" step="0.5" value="' + (e.tol || 1) + '"><i>%</i></span></label></div>' +
+    '<p class="nota">Tu modelo: volumen ' + fmt(m.volumen / 1000, 3) + ' cm³ · tamaño ' + m.tam.map(v => fmt(v, 2)).join(' × ') + ' mm · ' + m.ops + ' operaciones · ' + m.cuerpos + ' cuerpo(s). Se guarda la imagen de la vista actual.</p>' +
+    '<div class="col3"><button id="eHoja">📄 Hoja del ejercicio</button><button id="eGuardarAqui" title="Lo guarda en este proyecto (para el profesor)">Guardar en el proyecto</button><button id="eAlumno" class="primario">🎓 Archivo para el alumnado</button></div>');
+  const leer = () => {
+    const ej = { titulo: $('#eTit').value.trim() || 'Ejercicio', enunciado: $('#eEnun').value, maxOps: Math.max(1, parseInt($('#eMax').value, 10) || m.ops), tol: Math.max(0.1, +$('#eTol').value || 1),
+      objetivo: { volumen: +m.volumen.toFixed(3), tam: m.tam.map(v => +v.toFixed(3)), cuerpos: m.cuerpos }, imagen: capturaModelo(900) };
+    return ej;
+  };
+  $('#eGuardarAqui').onclick = () => { D.ejercicio = leer(); cerrarDialogo(); guardarPaso(); pintarEjercicio(); aviso('Ejercicio guardado en el proyecto'); };
+  $('#eAlumno').onclick = () => {
+    const ej = leer(); D.ejercicio = ej; guardarPaso();
+    const alumno = { app: 'Mol3D', version: 1, versionPrograma: VERSION, nombre: ej.titulo, operaciones: [], fin: null, unidades: 'mm', variables: [], ejercicio: ej };
+    descargar(nombreArchivo(ej.titulo) + '_alumnado.mol3d.json', JSON.stringify(alumno), 'application/json');
+    cerrarDialogo(); pintarEjercicio(); aviso('Archivo del alumnado guardado (sin el historial)');
+  };
+  $('#eHoja').onclick = () => hojaEjercicio(leer());
+}
+function hojaEjercicio(ej) {
+  const w = window.open('', '_blank');
+  if (!w) { aviso('Permite las ventanas emergentes para ver la hoja'); return; }
+  const o = ej.objetivo;
+  w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>' + esc(ej.titulo) + '</title><style>body{font:15px/1.5 system-ui,sans-serif;max-width:800px;margin:30px auto;color:#1f2329}h1{font-size:24px;border-bottom:3px solid #a8743f;padding-bottom:8px}img{width:100%;border:1px solid #ddd;border-radius:6px}table{border-collapse:collapse;margin:12px 0}td,th{border:1px solid #ccc;padding:5px 10px;text-align:left}.pie{color:#777;font-size:12px;margin-top:20px}@media print{body{margin:0}}</style></head><body>' +
+    '<h1>' + esc(ej.titulo) + '</h1><p>' + esc(ej.enunciado).replace(/\n/g, '<br>') + '</p><img src="' + ej.imagen + '" alt="">' +
+    '<table><tr><th>Tamaño total (X × Y × Z)</th><td>' + o.tam.map(v => fmt(v, 2)).join(' × ') + ' mm</td></tr><tr><th>Operaciones como máximo</th><td>' + ej.maxOps + '</td></tr><tr><th>Nombre y apellidos</th><td style="min-width:300px"></td></tr></table>' +
+    '<p class="pie">Mol3D — Por Eloi A.A. · Abre el archivo del alumnado en Mol3D y pulsa «✓ Comprobar» cuando termines.</p><script>setTimeout(()=>print(),400)<\/script></body></html>');
+  w.document.close();
+}
+function comprobarEjercicio() {
+  const ej = D.ejercicio; if (!ej) return;
+  const m = medidasModelo(), o = ej.objetivo, tol = ej.tol / 100;
+  const cerca = (a, b) => Math.abs(a - b) <= Math.max(Math.abs(b) * tol, 0.05);
+  const tamOk = [0, 1, 2].every(k => cerca(m.tam[k], o.tam[k]));
+  // también vale la pieza girada: se comparan las medidas ordenadas
+  const ord = a => a.slice().sort((x, y) => x - y), tamGirada = !tamOk && [0, 1, 2].every(k => cerca(ord(m.tam)[k], ord(o.tam)[k]));
+  const volOk = cerca(m.volumen, o.volumen), opsOk = m.ops <= ej.maxOps;
+  const fila = (ok, txt) => '<li class="' + (ok ? 'ok' : 'mal') + '">' + (ok ? '✓' : '✗') + ' ' + txt + '</li>';
+  const res = '<ul class="comprobacion">' +
+    fila(m.cuerpos > 0, m.cuerpos ? m.cuerpos + ' cuerpo(s)' : 'No hay ningún cuerpo visible') +
+    fila(tamOk || tamGirada, 'Tamaño ' + m.tam.map(v => fmt(v, 2)).join(' × ') + ' mm' + (tamOk ? '' : tamGirada ? ' (bien, pero girada respecto al modelo)' : ' — tiene que ser ' + o.tam.map(v => fmt(v, 2)).join(' × '))) +
+    fila(volOk, 'Volumen ' + fmt(m.volumen / 1000, 3) + ' cm³' + (volOk ? '' : ' — ' + (m.volumen > o.volumen ? 'sobra' : 'falta') + ' material (' + fmt(Math.abs(m.volumen - o.volumen) / 1000, 3) + ' cm³)')) +
+    fila(opsOk, m.ops + ' operaciones (máximo ' + ej.maxOps + ')') + '</ul>' +
+    ((tamOk || tamGirada) && volOk && opsOk ? '<div class="msg ok">🎉 ¡Ejercicio correcto!</div>' : '<div class="msg atencion">Revisa lo marcado con ✗</div>');
+  $('#ejRes').innerHTML = res;
+}
+function pintarEjercicio() {
+  const cont = $('#ejercicio'); if (!cont) return;
+  const ej = D.ejercicio;
+  cont.classList.toggle('oculto', !ej);
+  if (!ej) return;
+  cont.innerHTML = '<h3>🎓 Ejercicio <button class="mini-h" id="ejQuitar" title="Quitar el ejercicio de este proyecto">✕</button></h3><b>' + esc(ej.titulo) + '</b><p class="nota">' + esc(ej.enunciado).replace(/\n/g, '<br>') + '</p>' +
+    (ej.imagen ? '<img class="img-ej" id="ejImg" src="' + ej.imagen + '" alt="Pieza del ejercicio" title="Clic para ampliar">' : '') +
+    '<p class="nota">Tamaño: ' + ej.objetivo.tam.map(v => fmt(v, 2)).join(' × ') + ' mm · máximo ' + ej.maxOps + ' operaciones</p><button id="ejComprobar" class="primario ancho">✓ Comprobar</button><div id="ejRes"></div>';
+  $('#ejComprobar').onclick = comprobarEjercicio;
+  $('#ejQuitar').onclick = () => { if (confirm('¿Quitar el ejercicio de este proyecto?')) { delete D.ejercicio; guardarPaso(); pintarEjercicio(); } };
+  const im = $('#ejImg'); if (im) im.onclick = () => dialogo(esc(ej.titulo), '<img src="' + ej.imagen + '" style="width:100%">', true);
+}
+
 /* ===================== SOLIDCRAFT (.sc y JSON plano) =====================
    El mismo formato que exporta Made-rebanadas: un componente con una importación de mallas
    («mesh_import»), cada cuerpo con su nombre y su color. El .sc es un zip con el documento y cada malla
@@ -3969,7 +4402,10 @@ function menuHerramientas() {
     { txt: '◧ Vista en sección', fn: () => alternarCorte(true) },
     { txt: '▶ Reproducir el historial paso a paso', fn: reproducirHistorial },
     '-',
+    { txt: '🎓 Crear un ejercicio con este modelo…', fn: dialogoCrearEjercicio, titulo: 'Enunciado, imagen y medidas para el alumnado, con comprobación automática' },
+    '-',
     { txt: '📐 Plano en MUEBLECAD 2D (alzado, planta y perfil)', fn: planoEnMueblecad, titulo: 'Vistas de los sólidos visibles con aristas vistas y ocultas, para acotarlas y sacar el plano en PDF o DXF' },
+    { txt: '🪚 G-code de acabado 3D (Suite CNC)…', fn: dialogoCNC, titulo: 'Acabado en zigzag con fresa de bola y mapa de alturas, para el Simulador 3D' },
     { txt: '✂ Sección a DXF…', fn: dialogoSeccionDXF, titulo: 'Corta los cuerpos con un plano y guarda el contorno en DXF para la Suite CNC' },
     { txt: '▭ Cara a DXF (pincha una cara plana)', fn: modoCaraDXF, titulo: 'Guarda en DXF el contorno de una cara plana, con sus agujeros' },
   ];
@@ -3987,6 +4423,7 @@ function enlazarBarra() {
   $('#bExportar').onclick = ev => menu(ev.currentTarget, [
     { txt: '🧊 STL (impresión 3D, mallas)', fn: () => exportar('stl'), titulo: 'Todos los cuerpos visibles en un STL binario (mm)' },
     { txt: '🧊 OBJ (Blender y otros)', fn: () => exportar('obj') },
+    { txt: '🖨 3MF (impresoras modernas, con color y nombre)', fn: exportar3MF, titulo: 'Cada cuerpo con su nombre y su color, en mm' },
     { txt: '📐 STEP (CAD: Fusion, FreeCAD, SolidWorks, SolidCraft)', fn: () => exportar('step'), titulo: 'Solo los sólidos exactos, con sus caras exactas; las mallas no van en el STEP' },
     '-',
     { txt: '◆ SolidCraft (.sc)', fn: () => exportar('sc'), titulo: 'El diseño listo para abrir en SolidCraft: cada cuerpo con su nombre y color (como malla)' },
@@ -4030,6 +4467,6 @@ async function iniciar() {
   camara('iso');
   dialogoInicio(true);
 }
-window.Mol3D = { _dbg: { aristasB: (...a) => aristasB(...a), cajaB: (...a) => cajaB(...a), puntosArista: (...a) => puntosArista(...a), explorar: (...a) => explorar(...a), unicas: (...a) => unicas(...a), jaulaMovida: (...a) => jaulaMovida(...a), vistasHLR: (...a) => vistasHLR(...a), explorarA: s => explorar(s, 'TopAbs_EDGE') }, get D() { return D; }, get ESTADO() { return ESTADO; }, K, cargarEjemplo, regenerar, actualizarTodo, entrarEdicion, salirEdicion, nuevaOperacion, exportar, camara, UI, G, TIPOS, CACHE };
+window.Mol3D = { _dbg: { aristasB: (...a) => aristasB(...a), cajaB: (...a) => cajaB(...a), puntosArista: (...a) => puntosArista(...a), explorar: (...a) => explorar(...a), unicas: (...a) => unicas(...a), jaulaMovida: (...a) => jaulaMovida(...a), vistasHLR: (...a) => vistasHLR(...a), explorarA: s => explorar(s, 'TopAbs_EDGE'), cargarDocumento: x => { cargarDocumento(x); actualizarTodo(); } }, get D() { return D; }, get ESTADO() { return ESTADO; }, K, cargarEjemplo, regenerar, actualizarTodo, entrarEdicion, salirEdicion, nuevaOperacion, exportar, camara, UI, G, TIPOS, CACHE };
 document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', iniciar) : iniciar();
 })();

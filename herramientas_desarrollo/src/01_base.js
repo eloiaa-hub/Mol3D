@@ -9,7 +9,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
-const VERSION = '1.5';
+const VERSION = '1.6';
 const T = window.THREE;
 
 /* ===================== UTILIDADES ===================== */

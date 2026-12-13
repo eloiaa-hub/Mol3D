@@ -1,5 +1,14 @@
 # Novedades de Mol3D
 
+## v1.6 — CNC, 3MF, texto, jaula y ejercicios
+
+- **G-code de acabado 3D** (🛠 Herramientas): acabado en zigzag con fresa de bola de los cuerpos visibles, con las convenciones de la Suite CNC (N de 10 en 10, G71, T101 M06, bajada con avance reducido, M05 + M30), para el Simulador 3D. También guarda el **mapa de alturas** en PNG.
+- **Exportar 3MF**: cada cuerpo con su nombre y su color, para impresoras modernas.
+- **Texto en el boceto** (herramienta T): el texto, con cualquier fuente del ordenador, se convierte en contornos cerrados (con los huecos de las letras) para extruir rótulos y placas.
+- **Jaula: extruir caras** (modo «▣ Caras» al editar una malla de subdivisión): elige caras y súbelas para sacar patas, brazos o asas; con simetría se extruye también la cara gemela. Los vértices nuevos se mueven como los demás.
+- **Ejercicios guiados** (🛠 Herramientas → Crear un ejercicio): título, enunciado, imagen y medidas; archivo para el alumnado sin el historial y hoja imprimible. El alumno pulsa «✓ Comprobar» y Mol3D compara tamaño, volumen y número de operaciones.
+- Si el modelo tarda en recalcular, aparece «⏳ Calculando…» al cambiar una medida.
+
 ## v1.5 — Bocetos en cara, cotas y restricciones
 
 - **Boceto en cara** (grupo Curvas): pincha una cara plana de un sólido y dibuja encima. El boceto **sigue a la cara** si la pieza cambia de medida (también con variables). En un boceto existente: Plano → «Sobre una cara de un sólido» → «Elegir la cara».

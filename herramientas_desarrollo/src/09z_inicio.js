@@ -109,7 +109,10 @@ function menuHerramientas() {
     { txt: '◧ Vista en sección', fn: () => alternarCorte(true) },
     { txt: '▶ Reproducir el historial paso a paso', fn: reproducirHistorial },
     '-',
+    { txt: '🎓 Crear un ejercicio con este modelo…', fn: dialogoCrearEjercicio, titulo: 'Enunciado, imagen y medidas para el alumnado, con comprobación automática' },
+    '-',
     { txt: '📐 Plano en MUEBLECAD 2D (alzado, planta y perfil)', fn: planoEnMueblecad, titulo: 'Vistas de los sólidos visibles con aristas vistas y ocultas, para acotarlas y sacar el plano en PDF o DXF' },
+    { txt: '🪚 G-code de acabado 3D (Suite CNC)…', fn: dialogoCNC, titulo: 'Acabado en zigzag con fresa de bola y mapa de alturas, para el Simulador 3D' },
     { txt: '✂ Sección a DXF…', fn: dialogoSeccionDXF, titulo: 'Corta los cuerpos con un plano y guarda el contorno en DXF para la Suite CNC' },
     { txt: '▭ Cara a DXF (pincha una cara plana)', fn: modoCaraDXF, titulo: 'Guarda en DXF el contorno de una cara plana, con sus agujeros' },
   ];
@@ -127,6 +130,7 @@ function enlazarBarra() {
   $('#bExportar').onclick = ev => menu(ev.currentTarget, [
     { txt: '🧊 STL (impresión 3D, mallas)', fn: () => exportar('stl'), titulo: 'Todos los cuerpos visibles en un STL binario (mm)' },
     { txt: '🧊 OBJ (Blender y otros)', fn: () => exportar('obj') },
+    { txt: '🖨 3MF (impresoras modernas, con color y nombre)', fn: exportar3MF, titulo: 'Cada cuerpo con su nombre y su color, en mm' },
     { txt: '📐 STEP (CAD: Fusion, FreeCAD, SolidWorks, SolidCraft)', fn: () => exportar('step'), titulo: 'Solo los sólidos exactos, con sus caras exactas; las mallas no van en el STEP' },
     '-',
     { txt: '◆ SolidCraft (.sc)', fn: () => exportar('sc'), titulo: 'El diseño listo para abrir en SolidCraft: cada cuerpo con su nombre y color (como malla)' },
@@ -170,6 +174,6 @@ async function iniciar() {
   camara('iso');
   dialogoInicio(true);
 }
-window.Mol3D = { _dbg: { aristasB: (...a) => aristasB(...a), cajaB: (...a) => cajaB(...a), puntosArista: (...a) => puntosArista(...a), explorar: (...a) => explorar(...a), unicas: (...a) => unicas(...a), jaulaMovida: (...a) => jaulaMovida(...a), vistasHLR: (...a) => vistasHLR(...a), explorarA: s => explorar(s, 'TopAbs_EDGE') }, get D() { return D; }, get ESTADO() { return ESTADO; }, K, cargarEjemplo, regenerar, actualizarTodo, entrarEdicion, salirEdicion, nuevaOperacion, exportar, camara, UI, G, TIPOS, CACHE };
+window.Mol3D = { _dbg: { aristasB: (...a) => aristasB(...a), cajaB: (...a) => cajaB(...a), puntosArista: (...a) => puntosArista(...a), explorar: (...a) => explorar(...a), unicas: (...a) => unicas(...a), jaulaMovida: (...a) => jaulaMovida(...a), vistasHLR: (...a) => vistasHLR(...a), explorarA: s => explorar(s, 'TopAbs_EDGE'), cargarDocumento: x => { cargarDocumento(x); actualizarTodo(); } }, get D() { return D; }, get ESTADO() { return ESTADO; }, K, cargarEjemplo, regenerar, actualizarTodo, entrarEdicion, salirEdicion, nuevaOperacion, exportar, camara, UI, G, TIPOS, CACHE };
 document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', iniciar) : iniciar();
 })();

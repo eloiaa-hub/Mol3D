@@ -11,6 +11,7 @@ const HERR_BOCETO = [
   ['circulo', '◯', 'Círculo (C): centro y radio'],
   ['rectangulo', '▭', 'Rectángulo (R): dos esquinas'],
   ['poligono', '⬡', 'Polígono regular (P): centro y vértice'],
+  ['texto', 'T', 'Texto (T): pincha donde empieza y escribe; se convierte en contornos'],
 ];
 const HERR_GLOBALES = { caraDXF: ev => clicCaraDXF(ev), medir: ev => clicMedir(ev), bocetoCara: ev => clicBocetoCara(ev) };
 const ED = { selRestr: [], etiquetas: [], arrastre: null, dibujo: null, abajo: null, ayudante: null, inicioTc: null, aristasCache: null, carasCache: null, vivoPend: false, lados: 6, modoTc: 'translate' };
@@ -78,6 +79,7 @@ function edicionBoceto(o) {
   rejillaPlano(fr);
   const pts = [], col = [];
   o.curvas.forEach((c, ci) => c.pts.forEach((p, pi) => {
+    if (c.texto && ci !== UI.curva) return; // los contornos de texto tienen muchos puntos: solo se ven al elegirlos
     pts.push(a3d(fr, p));
     col.push(ci === UI.curva && pi === UI.punto ? '#ff8a00' : ci === UI.curva ? '#1f6fd1' : '#9fb4cf');
   }));
@@ -91,8 +93,23 @@ function edicionPuntos(o) {
   G.edicion.add(puntosDe(o.pts, col, 12));
   if (UI.punto >= 0 && o.pts[UI.punto]) colocarGizmo(o.pts[UI.punto]); else G.tc.detach();
 }
+function centroCara(V, f) { return v3.esc(f.reduce((s, k) => v3.sum(s, V[k]), [0, 0, 0]), 1 / f.length); }
 function edicionJaula(o) {
   const j = jaulaMovida(o);
+  if (ED.modoJaula === 'caras') {
+    UI.carasJ = (UI.carasJ || []).filter(i => i < j.F.length);
+    const ix = [], pos = [];
+    j.V.forEach(p => pos.push(...p));
+    UI.carasJ.forEach(fi => { const f = j.F[fi]; for (let k = 1; k < f.length - 1; k++) ix.push(f[0], f[k], f[k + 1]); });
+    if (ix.length) {
+      const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setIndex(ix);
+      const me = new T.Mesh(geo, new T.MeshBasicMaterial({ color: 0xff8a00, transparent: true, opacity: 0.45, side: T.DoubleSide, depthTest: false }));
+      me.userData.propio = true; me.renderOrder = 8; G.edicion.add(me);
+    }
+    G.edicion.add(puntosDe(j.F.map(f => centroCara(j.V, f)), j.F.map((f, i) => UI.carasJ.includes(i) ? '#ff8a00' : '#7aa7e0'), 8));
+    G.tc.detach();
+    return;
+  }
   const col = j.V.map((p, i) => UI.puntos.includes(i) ? '#ff8a00' : '#1f6fd1');
   G.edicion.add(puntosDe(j.V, col, 10));
   if (UI.puntos.length) colocarGizmo(v3.esc(UI.puntos.reduce((s, i) => v3.sum(s, j.V[i]), [0, 0, 0]), 1 / UI.puntos.length));
@@ -180,7 +197,9 @@ function pintarBarraEdicion() {
   } else if (te === 'mover') {
     h += '<span class="grupo-ed"><button data-tc="translate" class="' + (ED.modoTc === 'translate' ? 'activo' : '') + '" title="Mover (G)">✥ Mover</button><button data-tc="rotate" class="' + (ED.modoTc === 'rotate' ? 'activo' : '') + '" title="Girar (R)">⟲ Girar</button></span>';
   } else if (te === 'jaula') {
-    h += '<span class="nota-ed">Clic: elegir vértice · Mayús+clic: varios · Ctrl+A: todos · arrastra las flechas para mover</span>';
+    h += '<span class="grupo-ed"><button data-mj="vertices" class="' + (ED.modoJaula !== 'caras' ? 'activo' : '') + '" title="Elegir y mover vértices">• Vértices</button><button data-mj="caras" class="' + (ED.modoJaula === 'caras' ? 'activo' : '') + '" title="Elegir caras para extruirlas (sacar patas, brazos, asas…)">▣ Caras</button></span>';
+    if (ED.modoJaula === 'caras') h += '<span class="nota-ed">Clic en el punto de una cara · Mayús+clic: varias</span><label class="mini">Distancia <input type="number" id="edDistJ" step="1" value="' + (ED.distJ || 15) + '"> mm</label><button id="edExtruirJ" class="primario"' + ((UI.carasJ || []).length ? '' : ' disabled') + '>⬆ Extruir caras</button>';
+    else h += '<span class="nota-ed">Clic: elegir vértice · Mayús+clic: varios · Ctrl+A: todos · arrastra las flechas para mover</span>';
   } else if (te === 'puntos') {
     h += '<span class="nota-ed">Clic: elegir punto · flechas: moverlo · doble clic en la curva: añadir punto · Supr: borrar</span>';
   } else if (te === 'sdf') {
@@ -194,6 +213,9 @@ function pintarBarraEdicion() {
   b.innerHTML = h;
   b.querySelectorAll('[data-herr]').forEach(x => x.onclick = () => { if (ED.dibujo) terminarDibujo(); UI.herramienta = x.dataset.herr; ED.selRestr = []; construirEdicion(); });
   b.querySelectorAll('[data-tc]').forEach(x => x.onclick = () => { ED.modoTc = x.dataset.tc; construirEdicion(); });
+  b.querySelectorAll('[data-mj]').forEach(x => x.onclick = () => { ED.modoJaula = x.dataset.mj; UI.puntos = []; construirEdicion(); });
+  const dj = $('#edDistJ'); if (dj) dj.onchange = () => { ED.distJ = +dj.value || 15; };
+  const xj = $('#edExtruirJ'); if (xj) xj.onclick = () => extruirCarasJaula(o);
   const l = $('#edLados'); if (l) l.onchange = () => { ED.lados = clamp(parseInt(l.value, 10) || 6, 3, 64); };
   const im = $('#edIman'); if (im) im.onchange = () => { UI.rejilla = im.checked; lsSet('mol3d_iman', UI.rejilla ? '1' : '0'); };
   const pa = $('#edPaso'); if (pa) pa.onchange = () => { UI.paso = Math.max(0.01, parseFloat(pa.value) || 1); lsSet('mol3d_paso', UI.paso); };
@@ -296,6 +318,13 @@ function clicVista(ev) {
     const i = masCercano(ev, o.pts, 12);
     if (G.tc.dragging) return;
     UI.punto = i; construirEdicion(); pintarPropiedades();
+  } else if (te === 'jaula' && ED.modoJaula === 'caras') {
+    const j = jaulaMovida(o), i = masCercano(ev, j.F.map(f => centroCara(j.V, f)), 14);
+    UI.carasJ = UI.carasJ || [];
+    if (i < 0) { if (!ev.shiftKey) UI.carasJ = []; }
+    else if (ev.shiftKey) UI.carasJ = UI.carasJ.includes(i) ? UI.carasJ.filter(x => x !== i) : UI.carasJ.concat(i);
+    else UI.carasJ = [i];
+    construirEdicion();
   } else if (te === 'jaula') {
     const j = jaulaMovida(o), i = masCercano(ev, j.V, 10);
     if (i < 0) { if (!ev.shiftKey) UI.puntos = []; }
@@ -338,6 +367,7 @@ function clicBoceto(ev, o) {
   const q = imanBoceto(ev, o, fr, iman(p0));
   const h = UI.herramienta;
   if (h.startsWith('r:')) { clicRestriccion(ev, o); return; }
+  if (h === 'texto') { dialogoTexto(o, q); return; }
   if (h === 'sel') {
     // ¿clic en la etiqueta de una restricción?
     if (ED.etiquetas && ED.etiquetas.length) { const k = masCercano(ev, ED.etiquetas.map(e => e.p), 14); if (k >= 0) { UI.restr = ED.etiquetas[k].i; UI.curva = -1; UI.punto = -1; construirEscena(); pintarPropiedades(); return; } }
@@ -466,7 +496,7 @@ function cambioGizmo() {
   if (te === 'puntos' && UI.punto >= 0) o.pts[UI.punto] = [r3(p.x), r3(p.y), r3(p.z)];
   else if (te === 'jaula') {
     const d = [p.x - ED.inicioTc.pos.x, p.y - ED.inicioTc.pos.y, p.z - ED.inicioTc.pos.z];
-    const base = jaulaBase(o).V, sim = o.simetria ? simetricos(base) : null;
+    const base = topologiaJaula(o, false).V, sim = o.simetria ? simetricos(base) : null;
     const mov = clonar(ED.inicioTc.mov);
     const suma = (i, dd) => { const a = mov[i] || [0, 0, 0]; mov[i] = [r3(a[0] + dd[0]), r3(a[1] + dd[1]), r3(a[2] + dd[2])]; };
     UI.puntos.forEach(i => {
@@ -498,7 +528,7 @@ function teclaVista(ev) {
     if (ev.key.toLowerCase() === 's') { ev.preventDefault(); guardarProyecto(); return; }
     if (ev.key.toLowerCase() === 'a') {
       const o = UI.edita && opPorId(UI.edita);
-      if (o && tipoEdicion(o) === 'jaula') { ev.preventDefault(); UI.puntos = jaulaBase(o).V.map((_, i) => i); construirEdicion(); }
+      if (o && tipoEdicion(o) === 'jaula') { ev.preventDefault(); if (ED.modoJaula === 'caras') UI.carasJ = jaulaMovida(o).F.map((_, i) => i); else UI.puntos = jaulaMovida(o).V.map((_, i) => i); construirEdicion(); }
       return;
     }
   }
@@ -526,7 +556,7 @@ function teclaVista(ev) {
     return;
   }
   if (te === 'boceto') {
-    const k = { v: 'sel', l: 'polilinea', s: 'spline', n: 'nurbs', a: 'arco', c: 'circulo', r: 'rectangulo', p: 'poligono' }[ev.key.toLowerCase()];
+    const k = { v: 'sel', l: 'polilinea', s: 'spline', n: 'nurbs', a: 'arco', c: 'circulo', r: 'rectangulo', p: 'poligono', t: 'texto' }[ev.key.toLowerCase()];
     if (k) { if (ED.dibujo) terminarDibujo(); UI.herramienta = k; construirEdicion(); return; }
   }
   if (te === 'mover') {
@@ -534,4 +564,16 @@ function teclaVista(ev) {
     if (ev.key.toLowerCase() === 'r') { ED.modoTc = 'rotate'; construirEdicion(); return; }
   }
   if (ev.key.toLowerCase() === 'f') camara('encuadrar');
+}
+
+function extruirCarasJaula(o) {
+  const caras = (UI.carasJ || []).slice(); if (!caras.length) return;
+  if (o.simetria) {
+    // también la cara simétrica (respecto a X = 0, en la forma sin mover)
+    const t = topologiaJaula(o, false), cs = t.F.map(f => centroCara(t.V, f));
+    caras.slice().forEach(fi => { const c = cs[fi]; if (Math.abs(c[0]) < 1e-6) return; const k = cs.findIndex(q => Math.abs(q[0] + c[0]) < 1e-4 && Math.abs(q[1] - c[1]) < 1e-4 && Math.abs(q[2] - c[2]) < 1e-4); if (k >= 0 && !caras.includes(k)) caras.push(k); });
+  }
+  o.extrusiones = (o.extrusiones || []).concat([{ caras, dist: ED.distJ || 15 }]);
+  guardarPaso(); actualizarTodo();
+  aviso('Caras extruidas (' + caras.length + '). Ahora puedes mover los vértices nuevos en «• Vértices»');
 }
