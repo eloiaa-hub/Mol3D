@@ -12,18 +12,18 @@ const HERR_BOCETO = [
   ['rectangulo', '▭', 'Rectángulo (R): dos esquinas'],
   ['poligono', '⬡', 'Polígono regular (P): centro y vértice'],
 ];
-const HERR_GLOBALES = { caraDXF: ev => clicCaraDXF(ev), medir: ev => clicMedir(ev) };
-const ED = { arrastre: null, dibujo: null, abajo: null, ayudante: null, inicioTc: null, aristasCache: null, carasCache: null, vivoPend: false, lados: 6, modoTc: 'translate' };
+const HERR_GLOBALES = { caraDXF: ev => clicCaraDXF(ev), medir: ev => clicMedir(ev), bocetoCara: ev => clicBocetoCara(ev) };
+const ED = { selRestr: [], etiquetas: [], arrastre: null, dibujo: null, abajo: null, ayudante: null, inicioTc: null, aristasCache: null, carasCache: null, vivoPend: false, lados: 6, modoTc: 'translate' };
 
 function tipoEdicion(o) { return o ? TIPOS[o.tipo].edita : null; }
 function entrarEdicion(id) {
   const o = opPorId(id); if (!o || !TIPOS[o.tipo].edita) return;
   if (indiceOp(id) >= finActivo()) { aviso('Esta operación está después del final del historial'); return; }
   if (UI.edita && UI.edita !== id) salirEdicion(true);
-  UI.edita = id; UI.sel = id; UI.curva = -1; UI.punto = -1; UI.puntos = []; UI.elemento = -1;
+  UI.edita = id; UI.sel = id; UI.curva = -1; UI.punto = -1; UI.puntos = []; UI.elemento = -1; UI.restr = -1; ED.selRestr = [];
   UI.herramienta = tipoEdicion(o) === 'boceto' && !o.curvas.length ? 'polilinea' : 'sel';
   ED.dibujo = null; ED.aristasCache = null; ED.carasCache = null;
-  if (tipoEdicion(o) === 'boceto') camara('normal', marcoPlano(o.plano));
+  if (tipoEdicion(o) === 'boceto') camara('normal', marcoBoceto(o));
   actualizarTodo();
 }
 function salirEdicion(sinPintar) {
@@ -74,7 +74,7 @@ function rejillaPlano(fr) {
   G.edicion.add(lineaDe([a3d(fr, [0, 0]), a3d(fr, [0, t / 4])], 0x2f9a40, 0.9, false, true));
 }
 function edicionBoceto(o) {
-  const fr = marcoPlano(o.plano);
+  const fr = marcoBoceto(o);
   rejillaPlano(fr);
   const pts = [], col = [];
   o.curvas.forEach((c, ci) => c.pts.forEach((p, pi) => {
@@ -82,6 +82,8 @@ function edicionBoceto(o) {
     col.push(ci === UI.curva && pi === UI.punto ? '#ff8a00' : ci === UI.curva ? '#1f6fd1' : '#9fb4cf');
   }));
   if (pts.length) G.edicion.add(puntosDe(pts, col, 11));
+  dibujarRestricciones(o, fr);
+  if (ED.selRestr.length) G.edicion.add(puntosDe(ED.selRestr.map(e => e.r.p != null ? a3d(fr, o.curvas[e.r.c].pts[e.r.p]) : a3d(fr, o.curvas[e.r.c].pts[e.r.s != null ? e.r.s : 0])), ['#ff2a8a'], 14));
   G.tc.detach();
 }
 function edicionPuntos(o) {
@@ -169,6 +171,8 @@ function pintarBarraEdicion() {
   let h = '<span class="tit-ed">' + TIPOS[o.tipo].icono + ' ' + esc(o.nombre) + '</span>';
   if (te === 'boceto') {
     h += '<span class="grupo-ed">' + HERR_BOCETO.map(([k, ic, t]) => '<button data-herr="' + k + '" class="' + (UI.herramienta === k ? 'activo' : '') + '" title="' + esc(t) + '">' + ic + '</button>').join('') + '</span>';
+    h += '<span class="grupo-ed restr">' + Object.keys(RESTR).map(k => '<button data-herr="r:' + k + '" class="' + (UI.herramienta === 'r:' + k ? 'activo' : '') + '" title="' + esc(RESTR[k].nombre + ': ' + RESTR[k].ayuda) + '">' + RESTR[k].ic + '</button>').join('') + '</span>';
+    if (UI.herramienta.startsWith('r:')) h += '<span class="nota-ed">' + esc(RESTR[UI.herramienta.slice(2)].ayuda) + (ED.selRestr.length ? ' · elegidos ' + ED.selRestr.length : '') + '</span>';
     if (UI.herramienta === 'poligono') h += '<label class="mini">Lados <input type="number" id="edLados" min="3" max="64" value="' + ED.lados + '"></label>';
     h += '<label class="mini" title="Imán a la rejilla"><input type="checkbox" id="edIman"' + (UI.rejilla ? ' checked' : '') + '> Imán <input type="number" id="edPaso" min="0.01" step="0.5" value="' + UI.paso + '"> mm</label>';
     h += '<button id="edMirar" title="Mirar el plano de frente">⊡ De frente</button>';
@@ -188,12 +192,12 @@ function pintarBarraEdicion() {
   }
   h += '<button id="edTerminar" class="primario" title="Terminar la edición (Esc)">✓ Terminar</button>';
   b.innerHTML = h;
-  b.querySelectorAll('[data-herr]').forEach(x => x.onclick = () => { if (ED.dibujo) terminarDibujo(); UI.herramienta = x.dataset.herr; construirEdicion(); });
+  b.querySelectorAll('[data-herr]').forEach(x => x.onclick = () => { if (ED.dibujo) terminarDibujo(); UI.herramienta = x.dataset.herr; ED.selRestr = []; construirEdicion(); });
   b.querySelectorAll('[data-tc]').forEach(x => x.onclick = () => { ED.modoTc = x.dataset.tc; construirEdicion(); });
   const l = $('#edLados'); if (l) l.onchange = () => { ED.lados = clamp(parseInt(l.value, 10) || 6, 3, 64); };
   const im = $('#edIman'); if (im) im.onchange = () => { UI.rejilla = im.checked; lsSet('mol3d_iman', UI.rejilla ? '1' : '0'); };
   const pa = $('#edPaso'); if (pa) pa.onchange = () => { UI.paso = Math.max(0.01, parseFloat(pa.value) || 1); lsSet('mol3d_paso', UI.paso); };
-  const mi = $('#edMirar'); if (mi) mi.onclick = () => camara('normal', marcoPlano(o.plano));
+  const mi = $('#edMirar'); if (mi) mi.onclick = () => camara('normal', marcoBoceto(o));
   const mc = $('#edMC'); if (mc) mc.onclick = () => editarEnMueblecad(o);
   $('#edTerminar').onclick = () => salirEdicion();
 }
@@ -228,14 +232,14 @@ function abajoVista(ev) {
   if (!o) return;
   const te = tipoEdicion(o);
   if (te === 'boceto' && UI.herramienta === 'sel') {
-    const fr = marcoPlano(o.plano);
+    const fr = marcoBoceto(o);
     // primero los puntos de la curva elegida, luego los de las demás
     const lista = [];
     o.curvas.forEach((c, ci) => c.pts.forEach((p, pi) => lista.push({ ci, pi, p3: a3d(fr, p), pref: ci === UI.curva ? 0 : 1 })));
     lista.sort((a, b) => a.pref - b.pref);
     const i = masCercano(ev, lista.map(x => x.p3), 10);
     if (i >= 0) {
-      UI.curva = lista[i].ci; UI.punto = lista[i].pi;
+      UI.curva = lista[i].ci; UI.punto = lista[i].pi; UI.restr = -1;
       ED.arrastre = { tipo: 'boceto', ci: UI.curva, pi: UI.punto, movido: false };
       ev.stopImmediatePropagation(); G.ctl.enabled = false;
       construirEdicion(); pintarPropiedades();
@@ -247,7 +251,7 @@ function movimientoVista(ev) {
   if (!o) { return; }
   const te = tipoEdicion(o);
   if (te !== 'boceto') return;
-  const fr = marcoPlano(o.plano);
+  const fr = marcoBoceto(o);
   const p = puntoEnPlano(ev, fr); if (!p) return;
   const q = imanBoceto(ev, o, fr, iman(p));
   pintarCoordenadas(q);
@@ -330,10 +334,14 @@ function opsDeCuerpo(id) { return D.operaciones.slice(0, finActivo()).filter(o =
 
 /* ----- boceto: herramientas de dibujo ----- */
 function clicBoceto(ev, o) {
-  const fr = marcoPlano(o.plano), p0 = puntoEnPlano(ev, fr); if (!p0) return;
+  const fr = marcoBoceto(o), p0 = puntoEnPlano(ev, fr); if (!p0) return;
   const q = imanBoceto(ev, o, fr, iman(p0));
   const h = UI.herramienta;
+  if (h.startsWith('r:')) { clicRestriccion(ev, o); return; }
   if (h === 'sel') {
+    // ¿clic en la etiqueta de una restricción?
+    if (ED.etiquetas && ED.etiquetas.length) { const k = masCercano(ev, ED.etiquetas.map(e => e.p), 14); if (k >= 0) { UI.restr = ED.etiquetas[k].i; UI.curva = -1; UI.punto = -1; construirEscena(); pintarPropiedades(); return; } }
+    UI.restr = -1;
     // ¿clic sobre una curva?
     const m = posRaton(ev); let mejor = -1, dm = 8;
     const res = CACHE.res[o.id];
@@ -410,7 +418,7 @@ function dobleClicVista(ev) {
   if (te === 'boceto') {
     if (ED.dibujo) { terminarDibujo(); return; }
     if (UI.herramienta !== 'sel') return;
-    const fr = marcoPlano(o.plano), p0 = puntoEnPlano(ev, fr); if (!p0) return;
+    const fr = marcoBoceto(o), p0 = puntoEnPlano(ev, fr); if (!p0) return;
     insertarPunto(ev, o.curvas, c => c.pts.map(p => a3d(fr, p)), iman(p0));
   } else if (te === 'puntos') {
     const ray = rayoDe(ev), m = posRaton(ev);
@@ -437,7 +445,7 @@ function insertarPunto(ev, curvas, ctrl3d, q) {
   if (c.pesos) c.pesos.splice(mejor.seg + 1, 0, 1);
   if (c.combas) c.combas.splice(mejor.seg + 1, 0, 0);
   delete c.nudos;
-  if (curvas === (opPorId(UI.edita) || {}).curvas) quitarExprCurvas(opPorId(UI.edita), mejor.ci, false);
+  if (curvas === (opPorId(UI.edita) || {}).curvas) { quitarExprCurvas(opPorId(UI.edita), mejor.ci, false); quitarRestrCurvas(opPorId(UI.edita), mejor.ci, false); }
   if (c.suaves) c.suaves.splice(mejor.seg + 1, 0, c.tipo === 'polilinea' && !!(c.suaves[mejor.seg] && c.suaves[(mejor.seg + 2) % c.suaves.length]));
   UI.curva = mejor.ci; UI.punto = mejor.seg + 1;
   guardarPaso(); actualizarTodo();
@@ -506,11 +514,12 @@ function teclaVista(ev) {
   if (ev.key === 'Enter' && ED.dibujo) { terminarDibujo(); return; }
   if ((ev.key === 'Delete' || ev.key === 'Backspace') && o) {
     ev.preventDefault();
-    if (te === 'boceto' && UI.curva >= 0) {
+    if (te === 'boceto' && UI.restr >= 0 && o.restr && o.restr[UI.restr]) { o.restr.splice(UI.restr, 1); UI.restr = -1; guardarPaso(); actualizarTodo(); }
+    else if (te === 'boceto' && UI.curva >= 0) {
       const c = o.curvas[UI.curva];
       const min = (CURVAS[c.tipo] || {}).min || 2;
-      if (UI.punto >= 0 && c.pts.length > min && c.tipo !== 'circulo' && c.tipo !== 'arco') { c.pts.splice(UI.punto, 1); if (c.pesos) c.pesos.splice(UI.punto, 1); if (c.suaves) c.suaves.splice(UI.punto, 1); if (c.combas) c.combas.splice(UI.punto, 1); delete c.nudos; quitarExprCurvas(o, UI.curva, false); UI.punto = Math.min(UI.punto, c.pts.length - 1); }
-      else { o.curvas.splice(UI.curva, 1); quitarExprCurvas(o, UI.curva, true); UI.curva = -1; UI.punto = -1; }
+      if (UI.punto >= 0 && c.pts.length > min && c.tipo !== 'circulo' && c.tipo !== 'arco') { c.pts.splice(UI.punto, 1); if (c.pesos) c.pesos.splice(UI.punto, 1); if (c.suaves) c.suaves.splice(UI.punto, 1); if (c.combas) c.combas.splice(UI.punto, 1); delete c.nudos; quitarExprCurvas(o, UI.curva, false); quitarRestrCurvas(o, UI.curva, false); UI.punto = Math.min(UI.punto, c.pts.length - 1); }
+      else { o.curvas.splice(UI.curva, 1); quitarExprCurvas(o, UI.curva, true); quitarRestrCurvas(o, UI.curva, true); UI.curva = -1; UI.punto = -1; }
       guardarPaso(); actualizarTodo();
     } else if (te === 'puntos' && UI.punto >= 0 && o.pts.length > 2) { o.pts.splice(UI.punto, 1); UI.punto = -1; guardarPaso(); actualizarTodo(); }
     else if (te === 'sdf' && UI.elemento >= 0 && o.elementos.length > 1) { o.elementos.splice(UI.elemento, 1); UI.elemento = -1; guardarPaso(); actualizarTodo(); }

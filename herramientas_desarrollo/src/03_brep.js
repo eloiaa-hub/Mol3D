@@ -377,11 +377,18 @@ function buscarAristas(lista, guardadas, tol, cj) {
   }
   return { aristas: r, perdidas };
 }
+// cara guardada: se puntúa cada cara por su distancia absoluta y por su distancia relativa en la caja del cuerpo
+// (así, si la pieza crece, no se confunde con otra cara que ha quedado donde estaba la elegida)
 function buscarCara(lista, g, tol, cj) {
-  const cerca = q => { let mj = -1, dm = Infinity; lista.forEach((f, i) => { const d = v3.dist(f.centro, q); if (d < dm) { dm = d; mj = i; } }); return dm < tol ? mj : -1; };
-  let i = cerca(ptoGuardado(g));
-  if (i < 0 && cj && g.r) i = cerca(desdeRel(g.r, cj));
-  return i;
+  const p = ptoGuardado(g), diag = (cj && cj.diag) || 1;
+  let mj = -1, dm = Infinity;
+  lista.forEach((f, i) => {
+    const da = v3.dist(f.centro, p) / diag;
+    const dr = cj && g.r ? v3.lon(v3.res(relEnCaja(f.centro, cj), g.r)) : da;
+    const d = g.r ? da + dr : da;
+    if (d < dm) { dm = d; mj = i; }
+  });
+  return dm * diag < tol * (g.r ? 2 : 1) ? mj : -1;
 }
 function exportarSTEPB(formas) {
   const oc = K.oc, w = new oc.STEPControl_Writer();

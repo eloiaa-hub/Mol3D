@@ -1,6 +1,6 @@
 # Mol3D — Por Eloi A.A.
 
-**Versión 1.4** · novedades en [NOVEDADES.md](NOVEDADES.md)
+**Versión 1.5** · novedades en [NOVEDADES.md](NOVEDADES.md)
 
 **Portada en línea:** <https://eloiaa-hub.github.io/Mol3D/>
 
@@ -20,6 +20,7 @@ Funciona en el navegador (Chrome, Edge o Firefox), sin instalar nada y **sin con
 - **Historial paramétrico**: lista de operaciones que se puede editar, reordenar (arrastrando), suprimir, duplicar y cortar con el **final del historial** (para insertar operaciones en medio). Deshacer y rehacer.
 - **Variables**: medidas con nombre y expresiones (`ancho/2 + 5`) en cualquier campo y en los puntos del boceto.
 - **Bocetos 2D** en los planos XY, XZ, YZ (con desfase e inclinación): polilíneas con **puntos de curva o de esquina**, **splines** que pasan por los puntos, **NURBS** con puntos de control y pesos, arcos por 3 puntos, círculos, rectángulos y polígonos. Imán a la rejilla y a los puntos. Las curvas dentro de otras hacen agujeros; las curvas abiertas que se tocan forman contornos.
+- **Cotas y restricciones** en el boceto (horizontal, vertical, coincidente, distancia, radio, paralelo, perpendicular, igual, fijo), con variables; **bocetos sobre una cara** que siguen a la cara.
 - **Curvas 3D** (spline, polilínea o NURBS, también hélices) para barridos.
 - **Sólidos exactos (OpenCascade)**: primitivas (caja, cilindro, esfera, cono, toro), **extrusión** (recta, simétrica o ahusada), **revolución**, **loft** entre perfiles, **barrido**, **booleanas**, **redondeos** y **chaflanes** eligiendo las aristas con el ratón, **vaciado** (cáscara), mover / girar / escalar, **matriz** lineal o circular y **simetría**.
 - **Formas orgánicas**: **mallas de subdivisión** (Catmull-Clark) con jaula de vértices editable y simetría, **formas implícitas (SDF)** con esferas, cápsulas, cajas, toros y cilindros que se funden con uniones suaves, **deformadores** (torcer, afilar, doblar, ondular, inflar) y **suavizado** de mallas.

@@ -30,6 +30,7 @@ function regenerar(rapido) {
       try {
         const r = TIPOS[o.tipo].evaluar(o, ctx);
         if (r && r.guia) res.guia = r.guia;
+        if (r && r.restrMal) res.restrMal = true;
         // el nombre del cuerpo sigue al de la operación que lo crea
         const cc = ctx.cuerpos.get(o.id); if (cc) ctx.cuerpos.set(o.id, Object.assign({}, cc, { nombre: o.nombre, color: cc.color }));
       } catch (e) { res.error = textoError(e); console.warn(o.nombre, e); }

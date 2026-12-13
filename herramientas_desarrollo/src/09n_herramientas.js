@@ -167,3 +167,33 @@ function pararReproduccion() {
   $('#barraEdicion').classList.add('oculto');
   actualizarTodo();
 }
+
+/* ----- boceto sobre una cara ----- */
+let OP_CARA = null;
+function modoBocetoCara(id) {
+  if (UI.edita) salirEdicion(true);
+  OP_CARA = id;
+  UI.herramientaGlobal = 'bocetoCara';
+  const b = $('#barraEdicion'); b.classList.remove('oculto');
+  b.innerHTML = '<span class="tit-ed">▭ Boceto en cara</span><span class="nota-ed">Pincha una cara plana de un sólido exacto</span><button id="edTerminar">✕ Cancelar</button>';
+  $('#edTerminar').onclick = () => { UI.herramientaGlobal = null; b.classList.add('oculto'); };
+}
+function clicBocetoCara(ev) {
+  const r = caraBajoRaton(ev);
+  if (!r) return;
+  if (r.malla) { aviso('Las mallas no tienen caras planas exactas'); return; }
+  if (!marcoCara(r.cara)) { aviso('Esa cara no es plana: elige una cara plana'); return; }
+  const lista = carasB(r.cuerpo.forma), cj = cajaB(r.cuerpo.forma);
+  const f = lista.find(x => x.cara.IsSame(r.cara)) || { centro: r.punto };
+  const plano = { base: 'CARA', cuerpo: r.cuerpo.id, cara: guardarPto(f.centro, cj), desfase: 0, giro: 0 };
+  UI.herramientaGlobal = null; $('#barraEdicion').classList.add('oculto');
+  if (OP_CARA && opPorId(OP_CARA)) {
+    const o = opPorId(OP_CARA);
+    // la cara tiene que ser de un cuerpo que existe antes del boceto
+    if (!estadoAntes(o.id).cuerpos.has(r.cuerpo.id)) { aviso('Esa cara es de un cuerpo que se crea después de este boceto'); return; }
+    o.plano = Object.assign({}, o.plano, plano); guardarPaso(); actualizarTodo(); entrarEdicion(o.id);
+  } else {
+    const o = nuevaOperacion('boceto', { plano });
+    void o;
+  }
+}

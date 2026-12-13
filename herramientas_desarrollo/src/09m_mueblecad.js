@@ -21,7 +21,7 @@ function editarEnMueblecad(o) {
 }
 function cerrarMueblecad() { const m = $('#mcVentana'); if (m) m.remove(); MCV.marco = null; MCV.op = null; }
 function datosParaMueblecad(o) {
-  const res = CACHE.res[o.id], fr = marcoPlano(o.plano);
+  const res = CACHE.res[o.id], fr = marcoBoceto(o);
   const curvas = o.curvas.map((c, i) => {
     const x = clonar(c);
     const g = res && res.guia && res.guia.curvas[i];
@@ -42,6 +42,7 @@ window.addEventListener('message', ev => {
       o.curvas = (d.curvas || []).filter(c => c && Array.isArray(c.pts) && c.pts.length >= 2);
       o.mc = { doc: d.mc, firma: firmaCurvas(o.curvas) };
       if (o.expr) quitarExprCurvas(o, 0, true);
+      if (o.restr && o.restr.length) { o.restr = []; aviso('Las restricciones de Mol3D se quitan al volver de MUEBLECAD (usa allí sus cotas)'); }
       cerrarMueblecad(); UI.curva = -1; UI.punto = -1;
       guardarPaso(); actualizarTodo();
       aviso('Boceto actualizado desde MUEBLECAD (' + o.curvas.length + ' curva' + (o.curvas.length === 1 ? '' : 's') + ')');

@@ -17,6 +17,9 @@ function pintarAnadir() {
   cont.innerHTML = GRUPOS.map(g => '<div class="grupo-op"><div class="tit-grupo">' + g + '</div><div class="botones-op">' +
     Object.keys(TIPOS).filter(k => TIPOS[k].grupo === g).map(k => '<button data-op="' + k + '" title="' + esc(TIPOS[k].nombre + ': ' + TIPOS[k].ayuda) + '"><span class="ic">' + TIPOS[k].icono + '</span><span class="txt">' + esc(TIPOS[k].nombre.replace(/\s*\(.*\)$/, '')) + '</span></button>').join('') +
     '</div></div>').join('');
+  const gc = cont.querySelector('.grupo-op .botones-op');
+  if (gc) gc.insertAdjacentHTML('beforeend', '<button data-cara="1" title="Boceto sobre una cara plana de un sólido: pincha la cara y dibuja encima (el boceto sigue a la cara si la pieza cambia)"><span class="ic">▭</span><span class="txt">Boceto en cara</span></button>');
+  const bc = cont.querySelector('[data-cara]'); if (bc) bc.onclick = () => modoBocetoCara(null);
   cont.querySelectorAll('[data-op]').forEach(b => b.onclick = () => nuevaOperacion(b.dataset.op));
 }
 function nuevaOperacion(tipo, extra) {
@@ -111,8 +114,10 @@ function pintarPropiedades() {
     if (c.si && !c.si(o)) continue;
     h += campoHTML(o, c);
   }
+  if (o.tipo === 'boceto' && o.plano.base === 'CARA' && !o.plano.cuerpo) h += '<div class="msg atencion">Pulsa «Elegir la cara en la vista» y pincha una cara plana.</div>';
   if (o.tipo === 'boceto') h += '<button class="ancho" id="pMueblecad" title="Dibuja, acota, recorta, desfasa y empalma con todas las herramientas de MUEBLECAD 2D; al aceptar, las curvas vuelven aquí">▱ Editar en MUEBLECAD 2D' + (o.mc ? ' (con sus cotas)' : '') + '</button>';
   if (o.tipo === 'boceto') h += panelCurvas(o);
+  if (o.tipo === 'boceto') h += panelRestricciones(o);
   if (o.tipo === 'curva3d') h += panelPuntos3d(o);
   if (o.tipo === 'jaula') h += panelJaula(o);
   h += '<div class="acciones-op">' +
@@ -207,7 +212,7 @@ function enlazarCampos(cont, o) {
   cont.querySelectorAll('[data-elige]').forEach(el => el.onclick = () => { UI.edita === o.id ? salirEdicion() : entrarEdicion(o.id); });
   cont.querySelectorAll('[data-vacia]').forEach(el => el.onclick = () => { setK(o, el.dataset.vacia, []); if ('todas' in o) o.todas = false; cambio(); });
   cont.querySelectorAll('[data-accion]').forEach(el => el.onclick = () => ACCIONES[el.dataset.accion](o));
-  enlazarPanelCurvas(cont, o); enlazarPanelElementos(cont, o); enlazarPanelJaula(cont, o); enlazarPanelPuntos3d(cont, o);
+  enlazarPanelCurvas(cont, o); enlazarPanelRestricciones(cont, o); enlazarPanelElementos(cont, o); enlazarPanelJaula(cont, o); enlazarPanelPuntos3d(cont, o);
   const pm = $('#pMueblecad'); if (pm) pm.onclick = () => editarEnMueblecad(o);
   const pe = $('#pEditar'); if (pe) pe.onclick = () => { UI.edita === o.id ? salirEdicion() : entrarEdicion(o.id); };
   $('#pSubir').onclick = () => { if (moverOperacion(o.id, -1)) cambio(); };
@@ -273,7 +278,7 @@ function enlazarPanelCurvas(cont, o) {
   on('cTodasCurva', () => { c.suaves = c.pts.map(() => true); });
   on('cTodasEsq', () => { c.suaves = c.pts.map(() => false); });
   on('cInvertir', () => { c.pts.reverse(); if (c.pesos) c.pesos.reverse(); if (c.suaves) c.suaves.reverse(); if (c.tipo === 'circulo' || c.tipo === 'arco') c.pts.reverse(); });
-  on('cBorrarCurva', () => { o.curvas.splice(UI.curva, 1); quitarExprCurvas(o, UI.curva, true); UI.curva = -1; UI.punto = -1; });
+  on('cBorrarCurva', () => { o.curvas.splice(UI.curva, 1); quitarExprCurvas(o, UI.curva, true); quitarRestrCurvas(o, UI.curva, true); UI.curva = -1; UI.punto = -1; });
 }
 /* ----- puntos de la curva 3D ----- */
 function panelPuntos3d(o) {
@@ -370,6 +375,7 @@ function enlazarPanelElementos(cont, o) {
 
 /* ----- acciones de los botones de las operaciones ----- */
 const ACCIONES = {
+  elegirCaraBoceto(o) { modoBocetoCara(o.id); },
   helice(o) {
     const r = parseFloat(prompt('Radio de la hélice (mm):', '30')); if (!(r > 0)) return;
     const paso = parseFloat(prompt('Paso: altura por vuelta (mm):', '20')); if (!isFinite(paso)) return;

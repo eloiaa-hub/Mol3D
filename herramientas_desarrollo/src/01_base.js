@@ -9,7 +9,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
-const VERSION = '1.4';
+const VERSION = '1.5';
 const T = window.THREE;
 
 /* ===================== UTILIDADES ===================== */
@@ -91,6 +91,7 @@ const UI = {
   punto: -1,           // punto seleccionado (de la curva, de la curva 3D o de la jaula)
   puntos: [],          // selección múltiple de vértices de la jaula
   elemento: -1,        // elemento seleccionado de la forma implícita
+  restr: -1,           // restricción seleccionada del boceto
   cuerpoSel: null,     // cuerpo resaltado
   sucio: false,
   rejilla: true,       // imán a la rejilla en el boceto

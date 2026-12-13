@@ -1,5 +1,11 @@
 # Novedades de Mol3D
 
+## v1.5 — Bocetos en cara, cotas y restricciones
+
+- **Boceto en cara** (grupo Curvas): pincha una cara plana de un sólido y dibuja encima. El boceto **sigue a la cara** si la pieza cambia de medida (también con variables). En un boceto existente: Plano → «Sobre una cara de un sólido» → «Elegir la cara».
+- **Cotas y restricciones** en el boceto (segunda fila de la barra azul): horizontal ↔, vertical ↕, coincidente ⊙, cota de distancia ⟷ (de un tramo o entre dos puntos), cota de radio R, paralelo ∥, perpendicular ⊥, igual longitud = y fijar 📌. Las cotas admiten **variables y expresiones**. Se resuelven al momento (al arrastrar un punto, el resto se recoloca) y avisan si se contradicen. Se ven como etiquetas en la vista y en una lista en Propiedades.
+- Las caras elegidas (vaciado, boceto en cara) se reconocen mejor cuando la pieza cambia: se tiene en cuenta su posición absoluta y su posición relativa en el cuerpo a la vez.
+
 ## v1.4 — Medir, sección y reproducir
 
 - **📏 Medir** (barra de la vista o 🛠 Herramientas): pincha una arista (largo; radio y diámetro si es un círculo), una cara (tipo, radio si es cilíndrica o esférica, área) o dos puntos (distancia, ΔX ΔY ΔZ; con dos caras planas, el ángulo entre ellas y la separación si son paralelas). Se engancha a vértices, puntos medios y centros de círculos.

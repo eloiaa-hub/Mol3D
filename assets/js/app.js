@@ -9,7 +9,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
-const VERSION = '1.4';
+const VERSION = '1.5';
 const T = window.THREE;
 
 /* ===================== UTILIDADES ===================== */
@@ -91,6 +91,7 @@ const UI = {
   punto: -1,           // punto seleccionado (de la curva, de la curva 3D o de la jaula)
   puntos: [],          // selección múltiple de vértices de la jaula
   elemento: -1,        // elemento seleccionado de la forma implícita
+  restr: -1,           // restricción seleccionada del boceto
   cuerpoSel: null,     // cuerpo resaltado
   sucio: false,
   rejilla: true,       // imán a la rejilla en el boceto
@@ -532,11 +533,18 @@ function buscarAristas(lista, guardadas, tol, cj) {
   }
   return { aristas: r, perdidas };
 }
+// cara guardada: se puntúa cada cara por su distancia absoluta y por su distancia relativa en la caja del cuerpo
+// (así, si la pieza crece, no se confunde con otra cara que ha quedado donde estaba la elegida)
 function buscarCara(lista, g, tol, cj) {
-  const cerca = q => { let mj = -1, dm = Infinity; lista.forEach((f, i) => { const d = v3.dist(f.centro, q); if (d < dm) { dm = d; mj = i; } }); return dm < tol ? mj : -1; };
-  let i = cerca(ptoGuardado(g));
-  if (i < 0 && cj && g.r) i = cerca(desdeRel(g.r, cj));
-  return i;
+  const p = ptoGuardado(g), diag = (cj && cj.diag) || 1;
+  let mj = -1, dm = Infinity;
+  lista.forEach((f, i) => {
+    const da = v3.dist(f.centro, p) / diag;
+    const dr = cj && g.r ? v3.lon(v3.res(relEnCaja(f.centro, cj), g.r)) : da;
+    const d = g.r ? da + dr : da;
+    if (d < dm) { dm = d; mj = i; }
+  });
+  return dm * diag < tol * (g.r ? 2 : 1) ? mj : -1;
 }
 function exportarSTEPB(formas) {
   const oc = K.oc, w = new oc.STEPControl_Writer();
@@ -919,12 +927,19 @@ const TIPOS = {
     ayuda: 'Curvas 2D en un plano: polilíneas, splines, NURBS, arcos y círculos. Las cerradas se pueden extruir, girar, unir en loft…',
     nuevo: () => ({ plano: { base: 'XY', desfase: 0, giro: 0 }, curvas: [] }),
     campos: [
-      { k: 'plano.base', t: 'sel', et: 'Plano', op: Object.keys(PLANOS).map(k => [k, PLANOS[k].nombre]) },
-      { k: 'plano.desfase', t: 'num', et: 'Desfase', u: 'mm', ayuda: 'Distancia del plano al origen, en la dirección de su normal' },
-      { k: 'plano.giro', t: 'num', et: 'Inclinación', u: '°', ayuda: 'Gira el plano alrededor de su eje horizontal' },
+      { k: 'plano.base', t: 'sel', et: 'Plano', op: Object.keys(PLANOS).map(k => [k, PLANOS[k].nombre]).concat([['CARA', 'Sobre una cara de un sólido']]) },
+      { k: 'plano.cara', t: 'accion', et: o => o.plano.cuerpo ? '▭ Elegir otra cara…' : '▭ Elegir la cara en la vista…', fn: 'elegirCaraBoceto', si: o => o.plano.base === 'CARA' },
+      { k: 'plano.desfase', t: 'num', et: 'Desfase', u: 'mm', ayuda: 'Distancia del plano al origen (o a la cara), en la dirección de su normal' },
+      { k: 'plano.giro', t: 'num', et: 'Inclinación', u: '°', ayuda: 'Gira el plano alrededor de su eje horizontal', si: o => o.plano.base !== 'CARA' },
     ],
     evaluar(o, ctx) {
-      const fr = marcoPlano(o.plano), fl = ctx.flecha;
+      const fr = resolverMarco(o, ctx), fl = ctx.flecha;
+      let restrMal = false;
+      if (o.restr && o.restr.length) {
+        const arr = ED.arrastre && ED.arrastre.tipo === 'boceto' && UI.edita === o.id ? ED.arrastre : null;
+        const rr = resolverRestricciones(o, arr);
+        if (!rr.ok) { restrMal = true; ctx.aviso('Las cotas y restricciones no se pueden cumplir todas a la vez'); }
+      }
       const curvas = o.curvas.map(c => {
         try { return { pts3: puntosCurva(c, fr, fl), cerrada: esCerrada(c), ctrl: c.pts.map(p => a3d(fr, p)), tipo: c.tipo }; }
         catch (e) { return { pts3: [], cerrada: false, ctrl: c.pts.map(p => a3d(fr, p)), tipo: c.tipo, error: textoError(e) }; }
@@ -932,7 +947,7 @@ const TIPOS = {
       ctx.datos.set(o.id, { tipo: 'boceto', fr, curvas: o.curvas });
       const errs = curvas.filter(c => c.error);
       if (errs.length) ctx.aviso('Curva no válida: ' + errs[0].error);
-      return { guia: { tipo: 'boceto', fr, curvas } };
+      return { guia: { tipo: 'boceto', fr, curvas }, restrMal };
     },
   },
   curva3d: {
@@ -1456,11 +1471,39 @@ function jaulaMovida(o) {
 function refsDe(o) {
   const r = [];
   ['boceto', 'perfil', 'trayectoria', 'cuerpo'].forEach(k => o[k] && r.push(o[k]));
+  if (o.plano && o.plano.base === 'CARA' && o.plano.cuerpo) r.push(o.plano.cuerpo);
   if (o.objetivo && (o.op ? o.op !== 'nuevo' : true)) r.push(o.objetivo);
   (o.bocetos || []).forEach(x => r.push(x));
   (o.herramientas || []).forEach(x => r.push(x));
   return r.filter(Boolean);
 }
+
+/* ----- boceto sobre una cara: el plano sigue a la cara aunque la pieza cambie ----- */
+function alinearMarco(fr) {
+  // eje u lo más parecido a X (o a Y si la cara mira hacia X); origen: el punto de la cara más cercano al origen
+  let u = [1, 0, 0]; if (Math.abs(v3.dot(u, fr.n)) > 0.95) u = [0, 1, 0];
+  u = v3.norm(v3.res(u, v3.esc(fr.n, v3.dot(u, fr.n))));
+  const v = v3.cruz(fr.n, u), o = v3.res([0, 0, 0], v3.esc(fr.n, v3.dot(v3.res([0, 0, 0], fr.o), fr.n)));
+  return { o, x: u, y: v, n: fr.n };
+}
+function resolverMarco(o, ctx) {
+  const pl = o.plano;
+  if (pl.base !== 'CARA') return marcoPlano(pl);
+  let fr = null;
+  const c = pl.cuerpo && ctx.cuerpos.get(pl.cuerpo);
+  if (c && c.tipo === 'brep' && pl.cara) {
+    const lista = carasB(c.forma), cj = cajaB(c.forma), i = buscarCara(lista, pl.cara, cj.diag * 0.08, cj);
+    if (i >= 0) { const f = marcoCara(lista[i].cara); if (f) { fr = alinearMarco(f); pl.marco = { o: fr.o.map(v => +v.toFixed(5)), x: fr.x.map(v => +v.toFixed(7)), y: fr.y.map(v => +v.toFixed(7)), n: fr.n.map(v => +v.toFixed(7)) }; } }
+  }
+  if (!fr) {
+    if (!pl.cuerpo) ctx.aviso('Elige la cara con «Elegir la cara en la vista»');
+    else ctx.aviso('La cara de este boceto ya no se encuentra: se usa su última posición');
+    fr = pl.marco ? clonar(pl.marco) : marcoPlano({ base: 'XY' });
+  }
+  if (pl.desfase) fr = Object.assign({}, fr, { o: v3.sum(fr.o, v3.esc(fr.n, pl.desfase)) });
+  return fr;
+}
+function marcoBoceto(o) { const r = CACHE.res[o.id]; return (r && r.guia && r.guia.fr) || marcoPlano(o.plano.base === 'CARA' ? Object.assign({}, o.plano, { base: 'XY' }) : o.plano); }
 
 /* ===================== DOCUMENTO E HISTORIAL ===================== */
 function documentoNuevo() {
@@ -1493,6 +1536,7 @@ function regenerar(rapido) {
       try {
         const r = TIPOS[o.tipo].evaluar(o, ctx);
         if (r && r.guia) res.guia = r.guia;
+        if (r && r.restrMal) res.restrMal = true;
         // el nombre del cuerpo sigue al de la operación que lo crea
         const cc = ctx.cuerpos.get(o.id); if (cc) ctx.cuerpos.set(o.id, Object.assign({}, cc, { nombre: o.nombre, color: cc.color }));
       } catch (e) { res.error = textoError(e); console.warn(o.nombre, e); }
@@ -2047,18 +2091,18 @@ const HERR_BOCETO = [
   ['rectangulo', '▭', 'Rectángulo (R): dos esquinas'],
   ['poligono', '⬡', 'Polígono regular (P): centro y vértice'],
 ];
-const HERR_GLOBALES = { caraDXF: ev => clicCaraDXF(ev), medir: ev => clicMedir(ev) };
-const ED = { arrastre: null, dibujo: null, abajo: null, ayudante: null, inicioTc: null, aristasCache: null, carasCache: null, vivoPend: false, lados: 6, modoTc: 'translate' };
+const HERR_GLOBALES = { caraDXF: ev => clicCaraDXF(ev), medir: ev => clicMedir(ev), bocetoCara: ev => clicBocetoCara(ev) };
+const ED = { selRestr: [], etiquetas: [], arrastre: null, dibujo: null, abajo: null, ayudante: null, inicioTc: null, aristasCache: null, carasCache: null, vivoPend: false, lados: 6, modoTc: 'translate' };
 
 function tipoEdicion(o) { return o ? TIPOS[o.tipo].edita : null; }
 function entrarEdicion(id) {
   const o = opPorId(id); if (!o || !TIPOS[o.tipo].edita) return;
   if (indiceOp(id) >= finActivo()) { aviso('Esta operación está después del final del historial'); return; }
   if (UI.edita && UI.edita !== id) salirEdicion(true);
-  UI.edita = id; UI.sel = id; UI.curva = -1; UI.punto = -1; UI.puntos = []; UI.elemento = -1;
+  UI.edita = id; UI.sel = id; UI.curva = -1; UI.punto = -1; UI.puntos = []; UI.elemento = -1; UI.restr = -1; ED.selRestr = [];
   UI.herramienta = tipoEdicion(o) === 'boceto' && !o.curvas.length ? 'polilinea' : 'sel';
   ED.dibujo = null; ED.aristasCache = null; ED.carasCache = null;
-  if (tipoEdicion(o) === 'boceto') camara('normal', marcoPlano(o.plano));
+  if (tipoEdicion(o) === 'boceto') camara('normal', marcoBoceto(o));
   actualizarTodo();
 }
 function salirEdicion(sinPintar) {
@@ -2109,7 +2153,7 @@ function rejillaPlano(fr) {
   G.edicion.add(lineaDe([a3d(fr, [0, 0]), a3d(fr, [0, t / 4])], 0x2f9a40, 0.9, false, true));
 }
 function edicionBoceto(o) {
-  const fr = marcoPlano(o.plano);
+  const fr = marcoBoceto(o);
   rejillaPlano(fr);
   const pts = [], col = [];
   o.curvas.forEach((c, ci) => c.pts.forEach((p, pi) => {
@@ -2117,6 +2161,8 @@ function edicionBoceto(o) {
     col.push(ci === UI.curva && pi === UI.punto ? '#ff8a00' : ci === UI.curva ? '#1f6fd1' : '#9fb4cf');
   }));
   if (pts.length) G.edicion.add(puntosDe(pts, col, 11));
+  dibujarRestricciones(o, fr);
+  if (ED.selRestr.length) G.edicion.add(puntosDe(ED.selRestr.map(e => e.r.p != null ? a3d(fr, o.curvas[e.r.c].pts[e.r.p]) : a3d(fr, o.curvas[e.r.c].pts[e.r.s != null ? e.r.s : 0])), ['#ff2a8a'], 14));
   G.tc.detach();
 }
 function edicionPuntos(o) {
@@ -2204,6 +2250,8 @@ function pintarBarraEdicion() {
   let h = '<span class="tit-ed">' + TIPOS[o.tipo].icono + ' ' + esc(o.nombre) + '</span>';
   if (te === 'boceto') {
     h += '<span class="grupo-ed">' + HERR_BOCETO.map(([k, ic, t]) => '<button data-herr="' + k + '" class="' + (UI.herramienta === k ? 'activo' : '') + '" title="' + esc(t) + '">' + ic + '</button>').join('') + '</span>';
+    h += '<span class="grupo-ed restr">' + Object.keys(RESTR).map(k => '<button data-herr="r:' + k + '" class="' + (UI.herramienta === 'r:' + k ? 'activo' : '') + '" title="' + esc(RESTR[k].nombre + ': ' + RESTR[k].ayuda) + '">' + RESTR[k].ic + '</button>').join('') + '</span>';
+    if (UI.herramienta.startsWith('r:')) h += '<span class="nota-ed">' + esc(RESTR[UI.herramienta.slice(2)].ayuda) + (ED.selRestr.length ? ' · elegidos ' + ED.selRestr.length : '') + '</span>';
     if (UI.herramienta === 'poligono') h += '<label class="mini">Lados <input type="number" id="edLados" min="3" max="64" value="' + ED.lados + '"></label>';
     h += '<label class="mini" title="Imán a la rejilla"><input type="checkbox" id="edIman"' + (UI.rejilla ? ' checked' : '') + '> Imán <input type="number" id="edPaso" min="0.01" step="0.5" value="' + UI.paso + '"> mm</label>';
     h += '<button id="edMirar" title="Mirar el plano de frente">⊡ De frente</button>';
@@ -2223,12 +2271,12 @@ function pintarBarraEdicion() {
   }
   h += '<button id="edTerminar" class="primario" title="Terminar la edición (Esc)">✓ Terminar</button>';
   b.innerHTML = h;
-  b.querySelectorAll('[data-herr]').forEach(x => x.onclick = () => { if (ED.dibujo) terminarDibujo(); UI.herramienta = x.dataset.herr; construirEdicion(); });
+  b.querySelectorAll('[data-herr]').forEach(x => x.onclick = () => { if (ED.dibujo) terminarDibujo(); UI.herramienta = x.dataset.herr; ED.selRestr = []; construirEdicion(); });
   b.querySelectorAll('[data-tc]').forEach(x => x.onclick = () => { ED.modoTc = x.dataset.tc; construirEdicion(); });
   const l = $('#edLados'); if (l) l.onchange = () => { ED.lados = clamp(parseInt(l.value, 10) || 6, 3, 64); };
   const im = $('#edIman'); if (im) im.onchange = () => { UI.rejilla = im.checked; lsSet('mol3d_iman', UI.rejilla ? '1' : '0'); };
   const pa = $('#edPaso'); if (pa) pa.onchange = () => { UI.paso = Math.max(0.01, parseFloat(pa.value) || 1); lsSet('mol3d_paso', UI.paso); };
-  const mi = $('#edMirar'); if (mi) mi.onclick = () => camara('normal', marcoPlano(o.plano));
+  const mi = $('#edMirar'); if (mi) mi.onclick = () => camara('normal', marcoBoceto(o));
   const mc = $('#edMC'); if (mc) mc.onclick = () => editarEnMueblecad(o);
   $('#edTerminar').onclick = () => salirEdicion();
 }
@@ -2263,14 +2311,14 @@ function abajoVista(ev) {
   if (!o) return;
   const te = tipoEdicion(o);
   if (te === 'boceto' && UI.herramienta === 'sel') {
-    const fr = marcoPlano(o.plano);
+    const fr = marcoBoceto(o);
     // primero los puntos de la curva elegida, luego los de las demás
     const lista = [];
     o.curvas.forEach((c, ci) => c.pts.forEach((p, pi) => lista.push({ ci, pi, p3: a3d(fr, p), pref: ci === UI.curva ? 0 : 1 })));
     lista.sort((a, b) => a.pref - b.pref);
     const i = masCercano(ev, lista.map(x => x.p3), 10);
     if (i >= 0) {
-      UI.curva = lista[i].ci; UI.punto = lista[i].pi;
+      UI.curva = lista[i].ci; UI.punto = lista[i].pi; UI.restr = -1;
       ED.arrastre = { tipo: 'boceto', ci: UI.curva, pi: UI.punto, movido: false };
       ev.stopImmediatePropagation(); G.ctl.enabled = false;
       construirEdicion(); pintarPropiedades();
@@ -2282,7 +2330,7 @@ function movimientoVista(ev) {
   if (!o) { return; }
   const te = tipoEdicion(o);
   if (te !== 'boceto') return;
-  const fr = marcoPlano(o.plano);
+  const fr = marcoBoceto(o);
   const p = puntoEnPlano(ev, fr); if (!p) return;
   const q = imanBoceto(ev, o, fr, iman(p));
   pintarCoordenadas(q);
@@ -2365,10 +2413,14 @@ function opsDeCuerpo(id) { return D.operaciones.slice(0, finActivo()).filter(o =
 
 /* ----- boceto: herramientas de dibujo ----- */
 function clicBoceto(ev, o) {
-  const fr = marcoPlano(o.plano), p0 = puntoEnPlano(ev, fr); if (!p0) return;
+  const fr = marcoBoceto(o), p0 = puntoEnPlano(ev, fr); if (!p0) return;
   const q = imanBoceto(ev, o, fr, iman(p0));
   const h = UI.herramienta;
+  if (h.startsWith('r:')) { clicRestriccion(ev, o); return; }
   if (h === 'sel') {
+    // ¿clic en la etiqueta de una restricción?
+    if (ED.etiquetas && ED.etiquetas.length) { const k = masCercano(ev, ED.etiquetas.map(e => e.p), 14); if (k >= 0) { UI.restr = ED.etiquetas[k].i; UI.curva = -1; UI.punto = -1; construirEscena(); pintarPropiedades(); return; } }
+    UI.restr = -1;
     // ¿clic sobre una curva?
     const m = posRaton(ev); let mejor = -1, dm = 8;
     const res = CACHE.res[o.id];
@@ -2445,7 +2497,7 @@ function dobleClicVista(ev) {
   if (te === 'boceto') {
     if (ED.dibujo) { terminarDibujo(); return; }
     if (UI.herramienta !== 'sel') return;
-    const fr = marcoPlano(o.plano), p0 = puntoEnPlano(ev, fr); if (!p0) return;
+    const fr = marcoBoceto(o), p0 = puntoEnPlano(ev, fr); if (!p0) return;
     insertarPunto(ev, o.curvas, c => c.pts.map(p => a3d(fr, p)), iman(p0));
   } else if (te === 'puntos') {
     const ray = rayoDe(ev), m = posRaton(ev);
@@ -2472,7 +2524,7 @@ function insertarPunto(ev, curvas, ctrl3d, q) {
   if (c.pesos) c.pesos.splice(mejor.seg + 1, 0, 1);
   if (c.combas) c.combas.splice(mejor.seg + 1, 0, 0);
   delete c.nudos;
-  if (curvas === (opPorId(UI.edita) || {}).curvas) quitarExprCurvas(opPorId(UI.edita), mejor.ci, false);
+  if (curvas === (opPorId(UI.edita) || {}).curvas) { quitarExprCurvas(opPorId(UI.edita), mejor.ci, false); quitarRestrCurvas(opPorId(UI.edita), mejor.ci, false); }
   if (c.suaves) c.suaves.splice(mejor.seg + 1, 0, c.tipo === 'polilinea' && !!(c.suaves[mejor.seg] && c.suaves[(mejor.seg + 2) % c.suaves.length]));
   UI.curva = mejor.ci; UI.punto = mejor.seg + 1;
   guardarPaso(); actualizarTodo();
@@ -2541,11 +2593,12 @@ function teclaVista(ev) {
   if (ev.key === 'Enter' && ED.dibujo) { terminarDibujo(); return; }
   if ((ev.key === 'Delete' || ev.key === 'Backspace') && o) {
     ev.preventDefault();
-    if (te === 'boceto' && UI.curva >= 0) {
+    if (te === 'boceto' && UI.restr >= 0 && o.restr && o.restr[UI.restr]) { o.restr.splice(UI.restr, 1); UI.restr = -1; guardarPaso(); actualizarTodo(); }
+    else if (te === 'boceto' && UI.curva >= 0) {
       const c = o.curvas[UI.curva];
       const min = (CURVAS[c.tipo] || {}).min || 2;
-      if (UI.punto >= 0 && c.pts.length > min && c.tipo !== 'circulo' && c.tipo !== 'arco') { c.pts.splice(UI.punto, 1); if (c.pesos) c.pesos.splice(UI.punto, 1); if (c.suaves) c.suaves.splice(UI.punto, 1); if (c.combas) c.combas.splice(UI.punto, 1); delete c.nudos; quitarExprCurvas(o, UI.curva, false); UI.punto = Math.min(UI.punto, c.pts.length - 1); }
-      else { o.curvas.splice(UI.curva, 1); quitarExprCurvas(o, UI.curva, true); UI.curva = -1; UI.punto = -1; }
+      if (UI.punto >= 0 && c.pts.length > min && c.tipo !== 'circulo' && c.tipo !== 'arco') { c.pts.splice(UI.punto, 1); if (c.pesos) c.pesos.splice(UI.punto, 1); if (c.suaves) c.suaves.splice(UI.punto, 1); if (c.combas) c.combas.splice(UI.punto, 1); delete c.nudos; quitarExprCurvas(o, UI.curva, false); quitarRestrCurvas(o, UI.curva, false); UI.punto = Math.min(UI.punto, c.pts.length - 1); }
+      else { o.curvas.splice(UI.curva, 1); quitarExprCurvas(o, UI.curva, true); quitarRestrCurvas(o, UI.curva, true); UI.curva = -1; UI.punto = -1; }
       guardarPaso(); actualizarTodo();
     } else if (te === 'puntos' && UI.punto >= 0 && o.pts.length > 2) { o.pts.splice(UI.punto, 1); UI.punto = -1; guardarPaso(); actualizarTodo(); }
     else if (te === 'sdf' && UI.elemento >= 0 && o.elementos.length > 1) { o.elementos.splice(UI.elemento, 1); UI.elemento = -1; guardarPaso(); actualizarTodo(); }
@@ -2560,6 +2613,259 @@ function teclaVista(ev) {
     if (ev.key.toLowerCase() === 'r') { ED.modoTc = 'rotate'; construirEdicion(); return; }
   }
   if (ev.key.toLowerCase() === 'f') camara('encuadrar');
+}
+
+/* ===================== COTAS Y RESTRICCIONES DEL BOCETO =====================
+   o.restr = [{ t, a, b, v, expr }]
+   a, b: { c: curva, p: punto } (punto) o { c, s } (tramo de polilínea del punto s al s+1) o { c } (círculo)
+   t: H, V (tramo o dos puntos) · coinc (dos puntos) · dist (tramo o dos puntos, valor v) · radio (círculo, v)
+      paral, perp, igual (dos tramos) · fijo (punto, guarda su posición en v = [x, y])
+   Se resuelven con Levenberg-Marquardt moviendo los puntos lo menos posible; el punto que se arrastra pesa más. */
+const RESTR = {
+  H: { nombre: 'Horizontal', ic: '↔', pide: ['tramo'], ayuda: 'Pincha un tramo recto de una polilínea' },
+  V: { nombre: 'Vertical', ic: '↕', pide: ['tramo'], ayuda: 'Pincha un tramo recto de una polilínea' },
+  coinc: { nombre: 'Coincidente', ic: '⊙', pide: ['punto', 'punto'], ayuda: 'Pincha dos puntos (de la misma curva o de dos curvas)' },
+  dist: { nombre: 'Cota de distancia', ic: '⟷', pide: ['tramo|punto', 'punto?'], valor: true, ayuda: 'Pincha un tramo (su largo) o dos puntos; luego escribe la medida (admite variables)' },
+  radio: { nombre: 'Cota de radio', ic: 'R', pide: ['circulo'], valor: true, ayuda: 'Pincha un círculo y escribe el radio' },
+  paral: { nombre: 'Paralelo', ic: '∥', pide: ['tramo', 'tramo'], ayuda: 'Pincha dos tramos rectos' },
+  perp: { nombre: 'Perpendicular', ic: '⊥', pide: ['tramo', 'tramo'], ayuda: 'Pincha dos tramos rectos' },
+  igual: { nombre: 'Igual longitud', ic: '=', pide: ['tramo', 'tramo'], ayuda: 'Pincha dos tramos rectos' },
+  fijo: { nombre: 'Fijar punto', ic: '📌', pide: ['punto'], ayuda: 'Pincha un punto: se queda donde está' },
+};
+const pto = (o, r) => o.curvas[r.c] && o.curvas[r.c].pts[r.p];
+function extremosTramo(o, r) { const c = o.curvas[r.c]; if (!c) return null; const n = c.pts.length; return [{ c: r.c, p: r.s }, { c: r.c, p: (r.s + 1) % n }]; }
+function puntosDeRestr(o, x) {
+  const L = [];
+  [x.a, x.b].forEach(r => { if (!r) return; if (r.p != null) L.push(r); else if (r.s != null) L.push(...(extremosTramo(o, r) || [])); else if (r.c != null) L.push({ c: r.c, p: 0 }, { c: r.c, p: 1 }); });
+  return L;
+}
+function restrValida(o, x) {
+  return puntosDeRestr(o, x).every(r => pto(o, r)) && (!x.a || o.curvas[x.a.c]) && (!x.b || o.curvas[x.b.c]);
+}
+// residuos de una restricción con las coordenadas actuales (P(r) da [x, y])
+function residuos(x, P, val) {
+  const tr = r => { const [a, b] = r.ex; return [P(a), P(b)]; };
+  const d = (a, b) => [b[0] - a[0], b[1] - a[1]];
+  const L = v => Math.hypot(v[0], v[1]) || 1e-12;
+  switch (x.t) {
+    case 'H': { const [a, b] = x.a.s != null ? tr(x.a) : [P(x.a), P(x.b)]; return [b[1] - a[1]]; }
+    case 'V': { const [a, b] = x.a.s != null ? tr(x.a) : [P(x.a), P(x.b)]; return [b[0] - a[0]]; }
+    case 'coinc': { const a = P(x.a), b = P(x.b); return [b[0] - a[0], b[1] - a[1]]; }
+    case 'dist': { const [a, b] = x.a.s != null ? tr(x.a) : [P(x.a), P(x.b)]; return [L(d(a, b)) - val]; }
+    case 'radio': { const a = P({ c: x.a.c, p: 0 }), b = P({ c: x.a.c, p: 1 }); return [L(d(a, b)) - val]; }
+    case 'paral': case 'perp': case 'igual': {
+      const [a1, b1] = tr(x.a), [a2, b2] = tr(x.b), u = d(a1, b1), v = d(a2, b2), lu = L(u), lv = L(v);
+      if (x.t === 'paral') return [(u[0] * v[1] - u[1] * v[0]) / (lu * lv) * 100];
+      if (x.t === 'perp') return [(u[0] * v[0] + u[1] * v[1]) / (lu * lv) * 100];
+      return [lu - lv];
+    }
+    case 'fijo': { const a = P(x.a); return [a[0] - x.v[0], a[1] - x.v[1]]; }
+  }
+  return [];
+}
+function valorRestr(x, vars) {
+  if (!RESTR[x.t] || !RESTR[x.t].valor) return 0;
+  if (x.expr) return evaluarExpr(x.expr, vars);
+  return +x.v;
+}
+// resuelve y escribe las posiciones en o.curvas; devuelve { ok, error, residuo }
+function resolverRestricciones(o, arrastre) {
+  const lista = (o.restr || []).filter(x => RESTR[x.t] && restrValida(o, x));
+  if (!lista.length) return { ok: true };
+  const vars = valoresVariables().vars;
+  const vals = lista.map(x => { let v = 0; try { v = valorRestr(x, vars); } catch (e) { v = +x.v || 0; } if (x.expr) x.v = +v.toFixed(6); return v; });
+  lista.forEach(x => { [x.a, x.b].forEach(r => { if (r && r.s != null) r.ex = extremosTramo(o, r); }); });
+  // variables: coordenadas de los puntos que salen en alguna restricción
+  const idx = new Map(), X = [], peso = [];
+  const clave = r => r.c + ':' + r.p;
+  lista.forEach(x => puntosDeRestr(o, x).forEach(r => {
+    if (idx.has(clave(r))) return;
+    const q = pto(o, r); idx.set(clave(r), X.length); X.push(q[0], q[1]);
+    const arr = arrastre && arrastre.ci === r.c && arrastre.pi === r.p;
+    peso.push(arr ? 3 : 0.01, arr ? 3 : 0.01);
+  }));
+  const X0 = X.slice(), n = X.length;
+  const P = (Xv => r => { const i = idx.get(clave(r)); return [Xv[i], Xv[i + 1]]; });
+  const res = Xv => { const out = []; const f = P(Xv); lista.forEach((x, k) => out.push(...residuos(x, f, vals[k]))); return out; };
+  const resTotal = Xv => { const r = res(Xv); for (let i = 0; i < n; i++) r.push(peso[i] * (Xv[i] - X0[i])); return r; };
+  const norma = r => Math.sqrt(r.reduce((s, v) => s + v * v, 0));
+  let Xc = X.slice(), r = resTotal(Xc), lam = 1e-3;
+  const escala = Math.max(1, ...X.map(Math.abs));
+  // pasadas sucesivas: el término que mantiene los puntos cerca se recentra en la posición nueva,
+  // así las restricciones se cumplen del todo moviendo los puntos lo menos posible
+  for (let pasada = 0; pasada < 12; pasada++) {
+  if (pasada) { for (let k = 0; k < n; k++) X0[k] = Xc[k]; r = resTotal(Xc); lam = 1e-3; }
+  for (let it = 0; it < 60; it++) {
+    const m = r.length, J = Array.from({ length: m }, () => new Float64Array(n)), h = 1e-7 * escala;
+    for (let j = 0; j < n; j++) { const s = Xc[j]; Xc[j] = s + h; const r2 = resTotal(Xc); Xc[j] = s; for (let i = 0; i < m; i++) J[i][j] = (r2[i] - r[i]) / h; }
+    // (JᵀJ + λ·diag) δ = −Jᵀr
+    const A = Array.from({ length: n }, () => new Float64Array(n)), g = new Float64Array(n);
+    for (let i = 0; i < m; i++) { const Ji = J[i]; for (let a = 0; a < n; a++) { if (!Ji[a]) continue; g[a] += Ji[a] * r[i]; for (let b = 0; b < n; b++) A[a][b] += Ji[a] * Ji[b]; } }
+    let mejora = false;
+    for (let intento = 0; intento < 8; intento++) {
+      const M = A.map((f, a) => { const c = Array.from(f); c[a] += lam * (A[a][a] + 1e-9); return c; }), bb = Array.from(g, v => -v);
+      const dlt = resolverLineal(M, bb); if (!dlt) { lam *= 10; continue; }
+      const Xn = Xc.map((v, k) => v + dlt[k]), rn = resTotal(Xn);
+      if (norma(rn) < norma(r)) { Xc = Xn; r = rn; lam = Math.max(lam / 4, 1e-12); mejora = true; break; }
+      lam *= 8;
+    }
+    const rr = norma(res(Xc));
+    if (!mejora || rr < 1e-10) break;
+  }
+  if (norma(res(Xc)) < 1e-9) break;
+  }
+  const rr = norma(res(Xc));
+  idx.forEach((i, k) => { const [c, p] = k.split(':').map(Number); o.curvas[c].pts[p] = [+Xc[i].toFixed(6), +Xc[i + 1].toFixed(6)]; });
+  lista.forEach(x => { [x.a, x.b].forEach(rf => { if (rf) delete rf.ex; }); });
+  return { ok: rr < 1e-4, residuo: rr };
+}
+function resolverLineal(A, b) {
+  const n = b.length;
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    if (Math.abs(A[p][c]) < 1e-14) return null;
+    [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]];
+    for (let r = c + 1; r < n; r++) { const f = A[r][c] / A[c][c]; if (!f) continue; for (let k = c; k < n; k++) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; }
+  }
+  const x = new Array(n);
+  for (let r = n - 1; r >= 0; r--) { let s = b[r]; for (let k = r + 1; k < n; k++) s -= A[r][k] * x[k]; x[r] = s / A[r][r]; }
+  return x;
+}
+function quitarRestrCurvas(o, ci, desde) {
+  if (!o.restr || !o.restr.length) return;
+  const toca = r => r && (desde ? r.c >= ci : r.c === ci);
+  const antes = o.restr.length;
+  o.restr = o.restr.filter(x => !toca(x.a) && !toca(x.b));
+  if (o.restr.length < antes) aviso('Se han quitado ' + (antes - o.restr.length) + ' restricción(es) de esa curva');
+}
+
+/* ----- dibujo de las restricciones en la vista ----- */
+const TEX_ETIQ = new Map();
+function etiqueta(texto, color, fondo) {
+  const k = texto + '|' + color + '|' + fondo;
+  let t = TEX_ETIQ.get(k);
+  if (!t) {
+    const cv = document.createElement('canvas'), x = cv.getContext('2d'), fs = 36;
+    x.font = '600 ' + fs + 'px system-ui, sans-serif';
+    const w = Math.ceil(x.measureText(texto).width) + 22; cv.width = w; cv.height = fs + 18;
+    x.font = '600 ' + fs + 'px system-ui, sans-serif';
+    x.fillStyle = fondo; x.strokeStyle = color; x.lineWidth = 3;
+    const rr = 10; x.beginPath(); x.moveTo(rr, 1.5); x.arcTo(w - 1.5, 1.5, w - 1.5, cv.height - 1.5, rr); x.arcTo(w - 1.5, cv.height - 1.5, 1.5, cv.height - 1.5, rr); x.arcTo(1.5, cv.height - 1.5, 1.5, 1.5, rr); x.arcTo(1.5, 1.5, w - 1.5, 1.5, rr); x.closePath(); x.fill(); x.stroke();
+    x.fillStyle = color; x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillText(texto, w / 2, cv.height / 2 + 1);
+    t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.userData = { w, h: cv.height };
+    TEX_ETIQ.set(k, t);
+  }
+  const sp = new T.Sprite(new T.SpriteMaterial({ map: t, depthTest: false, sizeAttenuation: false, transparent: true }));
+  const esc = 0.00032; sp.scale.set(t.userData.w * esc, t.userData.h * esc, 1);
+  sp.renderOrder = 20; sp.material.userData.propio = true; sp.userData.propio = false;
+  return sp;
+}
+function posRestr(o, x, fr) {
+  const P3 = r => a3d(fr, pto(o, r));
+  if (x.t === 'radio') { const a = pto(o, { c: x.a.c, p: 0 }), b = pto(o, { c: x.a.c, p: 1 }); return a3d(fr, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); }
+  if (x.t === 'fijo' || x.t === 'coinc') return P3(x.a);
+  // fuera del tramo, separada hacia un lado (las cotas a un lado y los símbolos al otro, para que no se tapen)
+  const off = G.tam * (RESTR[x.t].valor ? 0.035 : 0.018) * (RESTR[x.t].valor ? 1 : -1);
+  const medio = r => {
+    const [a, b] = r.s != null ? extremosTramo(o, r) : [x.a, x.b]; const p = pto(o, a), q = pto(o, b);
+    const d = [q[0] - p[0], q[1] - p[1]], l = Math.hypot(d[0], d[1]) || 1, t = x.t === 'igual' ? 0.3 : 0.5;
+    return [p[0] + d[0] * t - d[1] / l * off, p[1] + d[1] * t + d[0] / l * off];
+  };
+  if (x.a.s != null && x.b && x.b.s != null && x.t !== 'igual') { const m1 = medio(x.a), m2 = medio(x.b); return a3d(fr, [(m1[0] + m2[0]) / 2, (m1[1] + m2[1]) / 2]); }
+  return a3d(fr, medio(x.a));
+}
+function textoRestr(x) {
+  if (x.t === 'dist') return (x.expr ? x.expr + ' = ' : '') + fmt(x.v, 2);
+  if (x.t === 'radio') return 'R ' + (x.expr ? x.expr + ' = ' : '') + fmt(x.v, 2);
+  return RESTR[x.t].ic;
+}
+function dibujarRestricciones(o, fr) {
+  ED.etiquetas = [];
+  (o.restr || []).forEach((x, i) => {
+    if (!RESTR[x.t] || !restrValida(o, x)) return;
+    const p = posRestr(o, x, fr), sel = UI.restr === i;
+    const sp = etiqueta(textoRestr(x), sel ? '#ff7a00' : RESTR[x.t].valor ? '#1f6fd1' : '#2f8a46', sel ? '#fff4e6' : '#ffffff');
+    sp.position.set(p[0], p[1], p[2]);
+    G.edicion.add(sp); ED.etiquetas.push({ i, p });
+    if (x.t === 'igual' && x.b) { const p2 = posRestr(o, Object.assign({}, x, { a: x.b }), fr); const s2 = etiqueta(textoRestr(x), sel ? '#ff7a00' : '#2f8a46', '#ffffff'); s2.position.set(p2[0], p2[1], p2[2]); G.edicion.add(s2); }
+    if (x.t === 'dist' && x.a.p != null && x.b) G.edicion.add(lineaDe([a3d(fr, pto(o, x.a)), a3d(fr, pto(o, x.b))], 0x1f6fd1, 0.7, false, true, true));
+  });
+}
+
+/* ----- herramientas de restricción en la vista ----- */
+// qué hay bajo el ratón en el boceto: punto, tramo o círculo
+function elementoBoceto(ev, o, fr) {
+  const m = posRaton(ev);
+  let mejor = null;
+  o.curvas.forEach((c, ci) => c.pts.forEach((q, pi) => {
+    const s = aPantalla(a3d(fr, q)), d = Math.hypot(s[0] - m[0], s[1] - m[1]);
+    if (d < 10 && (!mejor || d < mejor.d)) mejor = { tipo: 'punto', r: { c: ci, p: pi }, d };
+  }));
+  if (mejor) return mejor;
+  o.curvas.forEach((c, ci) => {
+    if (c.tipo === 'polilinea') {
+      const n = c.pts.length, m2 = c.cerrada ? n : n - 1;
+      for (let s = 0; s < m2; s++) {
+        if (c.combas && Math.abs(c.combas[s] || 0) > 1e-9) continue;
+        if (c.suaves && (c.suaves[s] || c.suaves[(s + 1) % n])) continue;
+        const d = distPantallaPolilinea(m, [a3d(fr, c.pts[s]), a3d(fr, c.pts[(s + 1) % n])]).d;
+        if (d < 8 && (!mejor || d < mejor.d)) mejor = { tipo: 'tramo', r: { c: ci, s }, d };
+      }
+    } else if (c.tipo === 'circulo') {
+      const res = CACHE.res[o.id], g = res && res.guia && res.guia.curvas[ci];
+      if (g) { const d = distPantallaPolilinea(m, g.pts3).d; if (d < 8 && (!mejor || d < mejor.d)) mejor = { tipo: 'circulo', r: { c: ci }, d }; }
+    }
+  });
+  return mejor;
+}
+function clicRestriccion(ev, o) {
+  const fr = marcoBoceto(o), h = UI.herramienta.slice(2), def = RESTR[h];
+  const el = elementoBoceto(ev, o, fr);
+  if (!el) return;
+  const pide = def.pide[ED.selRestr.length] || '';
+  if (!pide.split('|').some(t => t.replace('?', '') === el.tipo)) { aviso(def.ayuda); return; }
+  ED.selRestr.push(el);
+  const listo = ED.selRestr.length >= def.pide.filter(p => !p.endsWith('?')).length && (ED.selRestr.length === def.pide.length || ED.selRestr[0].tipo !== 'punto' || h !== 'dist' || ED.selRestr.length === 2);
+  if (!listo) { pintarBarraEdicion(); return; }
+  const [A, B] = ED.selRestr; ED.selRestr = [];
+  const x = { t: h, a: A.r };
+  if (B) x.b = B.r;
+  if (h === 'H' || h === 'V') { /* nada más */ }
+  if (h === 'fijo') x.v = pto(o, A.r).slice();
+  if (def.valor) {
+    let actual;
+    if (h === 'radio') { const a = pto(o, { c: A.r.c, p: 0 }), b = pto(o, { c: A.r.c, p: 1 }); actual = Math.hypot(b[0] - a[0], b[1] - a[1]); }
+    else { const [p, q] = A.tipo === 'tramo' ? extremosTramo(o, A.r) : [A.r, B.r]; const a = pto(o, p), b = pto(o, q); actual = Math.hypot(b[0] - a[0], b[1] - a[1]); }
+    const t = prompt(def.nombre + ' (mm). Puedes escribir una variable o una expresión:', +actual.toFixed(3));
+    if (t == null || !t.trim()) { pintarBarraEdicion(); return; }
+    if (esNumeroSimple(t)) x.v = parseFloat(t.replace(',', '.'));
+    else { try { x.v = evaluarExpr(t, valoresVariables().vars); x.expr = t.trim(); } catch (e) { aviso('⚠ ' + esc(e.message)); return; } }
+  }
+  o.restr = o.restr || []; o.restr.push(x); UI.restr = o.restr.length - 1;
+  guardarPaso(); actualizarTodo();
+}
+function panelRestricciones(o) {
+  const L = o.restr || [];
+  let h = '<div class="sub"><div class="tit-sub">Cotas y restricciones <span class="cuenta">' + L.length + '</span></div>';
+  const r = CACHE.res[o.id];
+  if (r && r.restrMal) h += '<div class="msg atencion">! Las restricciones no se pueden cumplir todas a la vez (sobran o se contradicen)</div>';
+  if (!L.length) h += '<p class="nota">En la barra azul, elige una restricción (↔ ↕ ⊙ ⟷ R ∥ ⊥ = 📌) y pincha los puntos o tramos.</p>';
+  h += '<ul class="lista restr">' + L.map((x, i) => '<li data-restr="' + i + '" class="' + (i === UI.restr ? 'sel' : '') + (restrValida(o, x) ? '' : ' mal') + '"><span class="ic">' + (RESTR[x.t] || {}).ic + '</span><span class="nom">' + esc((RESTR[x.t] || {}).nombre || x.t) + '</span>' +
+    ((RESTR[x.t] || {}).valor ? '<input type="text" inputmode="decimal" class="campo-num' + (x.expr ? ' con-expr' : '') + '" data-rv="' + i + '" value="' + esc(x.expr || +(+x.v).toFixed(3)) + '" title="Medida o expresión">' : '') +
+    '<button class="mini-b" data-rq="' + i + '" title="Quitar">✕</button></li>').join('') + '</ul></div>';
+  return h;
+}
+function enlazarPanelRestricciones(cont, o) {
+  if (o.tipo !== 'boceto') return;
+  const ok = () => { guardarPaso(); actualizarTodo(); };
+  cont.querySelectorAll('[data-restr]').forEach(li => li.onclick = ev => { if (ev.target.closest('input,button')) return; UI.restr = +li.dataset.restr; construirEdicion(); pintarPropiedades(); });
+  cont.querySelectorAll('[data-rq]').forEach(b => b.onclick = () => { o.restr.splice(+b.dataset.rq, 1); UI.restr = -1; ok(); });
+  cont.querySelectorAll('[data-rv]').forEach(e => e.onchange = () => {
+    const x = o.restr[+e.dataset.rv], t = e.value.trim();
+    if (esNumeroSimple(t)) { x.v = parseFloat(t.replace(',', '.')); delete x.expr; }
+    else { try { x.v = evaluarExpr(t, valoresVariables().vars); x.expr = t; } catch (er) { aviso('⚠ ' + esc(er.message)); return; } }
+    ok();
+  });
 }
 
 /* ===================== INTERFAZ ===================== */
@@ -2580,6 +2886,9 @@ function pintarAnadir() {
   cont.innerHTML = GRUPOS.map(g => '<div class="grupo-op"><div class="tit-grupo">' + g + '</div><div class="botones-op">' +
     Object.keys(TIPOS).filter(k => TIPOS[k].grupo === g).map(k => '<button data-op="' + k + '" title="' + esc(TIPOS[k].nombre + ': ' + TIPOS[k].ayuda) + '"><span class="ic">' + TIPOS[k].icono + '</span><span class="txt">' + esc(TIPOS[k].nombre.replace(/\s*\(.*\)$/, '')) + '</span></button>').join('') +
     '</div></div>').join('');
+  const gc = cont.querySelector('.grupo-op .botones-op');
+  if (gc) gc.insertAdjacentHTML('beforeend', '<button data-cara="1" title="Boceto sobre una cara plana de un sólido: pincha la cara y dibuja encima (el boceto sigue a la cara si la pieza cambia)"><span class="ic">▭</span><span class="txt">Boceto en cara</span></button>');
+  const bc = cont.querySelector('[data-cara]'); if (bc) bc.onclick = () => modoBocetoCara(null);
   cont.querySelectorAll('[data-op]').forEach(b => b.onclick = () => nuevaOperacion(b.dataset.op));
 }
 function nuevaOperacion(tipo, extra) {
@@ -2674,8 +2983,10 @@ function pintarPropiedades() {
     if (c.si && !c.si(o)) continue;
     h += campoHTML(o, c);
   }
+  if (o.tipo === 'boceto' && o.plano.base === 'CARA' && !o.plano.cuerpo) h += '<div class="msg atencion">Pulsa «Elegir la cara en la vista» y pincha una cara plana.</div>';
   if (o.tipo === 'boceto') h += '<button class="ancho" id="pMueblecad" title="Dibuja, acota, recorta, desfasa y empalma con todas las herramientas de MUEBLECAD 2D; al aceptar, las curvas vuelven aquí">▱ Editar en MUEBLECAD 2D' + (o.mc ? ' (con sus cotas)' : '') + '</button>';
   if (o.tipo === 'boceto') h += panelCurvas(o);
+  if (o.tipo === 'boceto') h += panelRestricciones(o);
   if (o.tipo === 'curva3d') h += panelPuntos3d(o);
   if (o.tipo === 'jaula') h += panelJaula(o);
   h += '<div class="acciones-op">' +
@@ -2770,7 +3081,7 @@ function enlazarCampos(cont, o) {
   cont.querySelectorAll('[data-elige]').forEach(el => el.onclick = () => { UI.edita === o.id ? salirEdicion() : entrarEdicion(o.id); });
   cont.querySelectorAll('[data-vacia]').forEach(el => el.onclick = () => { setK(o, el.dataset.vacia, []); if ('todas' in o) o.todas = false; cambio(); });
   cont.querySelectorAll('[data-accion]').forEach(el => el.onclick = () => ACCIONES[el.dataset.accion](o));
-  enlazarPanelCurvas(cont, o); enlazarPanelElementos(cont, o); enlazarPanelJaula(cont, o); enlazarPanelPuntos3d(cont, o);
+  enlazarPanelCurvas(cont, o); enlazarPanelRestricciones(cont, o); enlazarPanelElementos(cont, o); enlazarPanelJaula(cont, o); enlazarPanelPuntos3d(cont, o);
   const pm = $('#pMueblecad'); if (pm) pm.onclick = () => editarEnMueblecad(o);
   const pe = $('#pEditar'); if (pe) pe.onclick = () => { UI.edita === o.id ? salirEdicion() : entrarEdicion(o.id); };
   $('#pSubir').onclick = () => { if (moverOperacion(o.id, -1)) cambio(); };
@@ -2836,7 +3147,7 @@ function enlazarPanelCurvas(cont, o) {
   on('cTodasCurva', () => { c.suaves = c.pts.map(() => true); });
   on('cTodasEsq', () => { c.suaves = c.pts.map(() => false); });
   on('cInvertir', () => { c.pts.reverse(); if (c.pesos) c.pesos.reverse(); if (c.suaves) c.suaves.reverse(); if (c.tipo === 'circulo' || c.tipo === 'arco') c.pts.reverse(); });
-  on('cBorrarCurva', () => { o.curvas.splice(UI.curva, 1); quitarExprCurvas(o, UI.curva, true); UI.curva = -1; UI.punto = -1; });
+  on('cBorrarCurva', () => { o.curvas.splice(UI.curva, 1); quitarExprCurvas(o, UI.curva, true); quitarRestrCurvas(o, UI.curva, true); UI.curva = -1; UI.punto = -1; });
 }
 /* ----- puntos de la curva 3D ----- */
 function panelPuntos3d(o) {
@@ -2933,6 +3244,7 @@ function enlazarPanelElementos(cont, o) {
 
 /* ----- acciones de los botones de las operaciones ----- */
 const ACCIONES = {
+  elegirCaraBoceto(o) { modoBocetoCara(o.id); },
   helice(o) {
     const r = parseFloat(prompt('Radio de la hélice (mm):', '30')); if (!(r > 0)) return;
     const paso = parseFloat(prompt('Paso: altura por vuelta (mm):', '20')); if (!isFinite(paso)) return;
@@ -3057,7 +3369,7 @@ function editarEnMueblecad(o) {
 }
 function cerrarMueblecad() { const m = $('#mcVentana'); if (m) m.remove(); MCV.marco = null; MCV.op = null; }
 function datosParaMueblecad(o) {
-  const res = CACHE.res[o.id], fr = marcoPlano(o.plano);
+  const res = CACHE.res[o.id], fr = marcoBoceto(o);
   const curvas = o.curvas.map((c, i) => {
     const x = clonar(c);
     const g = res && res.guia && res.guia.curvas[i];
@@ -3078,6 +3390,7 @@ window.addEventListener('message', ev => {
       o.curvas = (d.curvas || []).filter(c => c && Array.isArray(c.pts) && c.pts.length >= 2);
       o.mc = { doc: d.mc, firma: firmaCurvas(o.curvas) };
       if (o.expr) quitarExprCurvas(o, 0, true);
+      if (o.restr && o.restr.length) { o.restr = []; aviso('Las restricciones de Mol3D se quitan al volver de MUEBLECAD (usa allí sus cotas)'); }
       cerrarMueblecad(); UI.curva = -1; UI.punto = -1;
       guardarPaso(); actualizarTodo();
       aviso('Boceto actualizado desde MUEBLECAD (' + o.curvas.length + ' curva' + (o.curvas.length === 1 ? '' : 's') + ')');
@@ -3426,6 +3739,36 @@ function pararReproduccion() {
   $('#bRepro').classList.remove('activo'); $('#bRepro').textContent = '▶';
   $('#barraEdicion').classList.add('oculto');
   actualizarTodo();
+}
+
+/* ----- boceto sobre una cara ----- */
+let OP_CARA = null;
+function modoBocetoCara(id) {
+  if (UI.edita) salirEdicion(true);
+  OP_CARA = id;
+  UI.herramientaGlobal = 'bocetoCara';
+  const b = $('#barraEdicion'); b.classList.remove('oculto');
+  b.innerHTML = '<span class="tit-ed">▭ Boceto en cara</span><span class="nota-ed">Pincha una cara plana de un sólido exacto</span><button id="edTerminar">✕ Cancelar</button>';
+  $('#edTerminar').onclick = () => { UI.herramientaGlobal = null; b.classList.add('oculto'); };
+}
+function clicBocetoCara(ev) {
+  const r = caraBajoRaton(ev);
+  if (!r) return;
+  if (r.malla) { aviso('Las mallas no tienen caras planas exactas'); return; }
+  if (!marcoCara(r.cara)) { aviso('Esa cara no es plana: elige una cara plana'); return; }
+  const lista = carasB(r.cuerpo.forma), cj = cajaB(r.cuerpo.forma);
+  const f = lista.find(x => x.cara.IsSame(r.cara)) || { centro: r.punto };
+  const plano = { base: 'CARA', cuerpo: r.cuerpo.id, cara: guardarPto(f.centro, cj), desfase: 0, giro: 0 };
+  UI.herramientaGlobal = null; $('#barraEdicion').classList.add('oculto');
+  if (OP_CARA && opPorId(OP_CARA)) {
+    const o = opPorId(OP_CARA);
+    // la cara tiene que ser de un cuerpo que existe antes del boceto
+    if (!estadoAntes(o.id).cuerpos.has(r.cuerpo.id)) { aviso('Esa cara es de un cuerpo que se crea después de este boceto'); return; }
+    o.plano = Object.assign({}, o.plano, plano); guardarPaso(); actualizarTodo(); entrarEdicion(o.id);
+  } else {
+    const o = nuevaOperacion('boceto', { plano });
+    void o;
+  }
 }
 
 /* ===================== SOLIDCRAFT (.sc y JSON plano) =====================

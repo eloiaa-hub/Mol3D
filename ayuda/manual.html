@@ -50,7 +50,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 
 <header class="port">
   <h1>Mol3D</h1>
-  <p>Manual de uso · versión 1.4 · Modelador 3D con historial de operaciones, sin internet · Por Eloi A.A.</p>
+  <p>Manual de uso · versión 1.5 · Modelador 3D con historial de operaciones, sin internet · Por Eloi A.A.</p>
 </header>
 
 <figure><img src="img/pantalla.jpg" alt="La pantalla de Mol3D con el jarrón de ejemplo"></figure>
@@ -63,6 +63,8 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
   <a href="#variables">4b. Variables</a><br>
   <a href="#boceto">5. Bocetos</a><br>
   <a href="#curvas">6. Tipos de curva</a><br>
+  <a href="#restricciones">6b. Cotas y restricciones</a><br>
+  <a href="#cara">6c. Bocetos sobre una cara</a><br>
   <a href="#curva3d">7. Curvas 3D y hélices</a><br>
   <a href="#solidos">8. Sólidos: primitivas, extrusión, revolución, loft y barrido</a><br>
   <a href="#resultado">9. Cuerpo nuevo, unir, restar o intersecar</a><br>
@@ -163,6 +165,27 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
   <li><b>Arco</b> por tres puntos y <b>círculo</b> por centro y radio (el radio también se puede escribir).</li>
 </ul>
 <div class="caja">La spline y la NURBS son las curvas de los programas de CAD (Rhino, Fusion, FreeCAD). Comparar las dos con los mismos puntos es una buena forma de entender la diferencia entre <i>interpolar</i> y <i>aproximar</i>.</div>
+
+<h2 id="restricciones">6b. Cotas y restricciones</h2>
+<p>En la segunda fila de la barra azul del boceto están las <b>restricciones</b>: reglas que el boceto cumple siempre. Elige una y pincha lo que pide:</p>
+<table>
+  <tr><th>Botón</th><th>Restricción</th><th>Qué se pincha</th></tr>
+  <tr><td>↔</td><td>Horizontal</td><td>un tramo recto de una polilínea</td></tr>
+  <tr><td>↕</td><td>Vertical</td><td>un tramo recto</td></tr>
+  <tr><td>⊙</td><td>Coincidente</td><td>dos puntos (de la misma curva o de dos curvas): se quedan juntos</td></tr>
+  <tr><td>⟷</td><td>Cota de distancia</td><td>un tramo (su largo) o dos puntos; después se escribe la medida</td></tr>
+  <tr><td>R</td><td>Cota de radio</td><td>un círculo; después se escribe el radio</td></tr>
+  <tr><td>∥ ⊥ =</td><td>Paralelo, perpendicular, igual longitud</td><td>dos tramos rectos</td></tr>
+  <tr><td>📌</td><td>Fijar</td><td>un punto: se queda donde está</td></tr>
+</table>
+<p>Las <b>cotas admiten variables y expresiones</b> (<code>ancho/4</code>, <code>taladro</code>): al cambiar la variable, el boceto se ajusta y con él todo el modelo. Las restricciones se resuelven al momento: si arrastras un punto, los demás se recolocan para seguir cumpliéndolas.</p>
+<p>Se ven en la vista como etiquetas (en azul las cotas, en verde las demás) y en la lista «Cotas y restricciones» de Propiedades, donde se cambia el valor de una cota o se quita una restricción (✕, o pinchando su etiqueta y <kbd>Supr</kbd>). Si se contradicen o sobran (por ejemplo, dos medidas distintas para lados que tienen que ser iguales), el boceto lo avisa.</p>
+<figure><img src="img/restricciones.jpg" alt="Rectángulo con restricciones sobre la cara de una pieza"><figcaption>Rectángulo con horizontal, vertical, perpendiculares, un punto fijo y dos cotas (una con la variable ancho)</figcaption></figure>
+<div class="caja">Las restricciones van por la posición de los puntos: al insertar o borrar puntos de una curva se quitan las de esa curva. Al volver de MUEBLECAD también se quitan (allí se usan sus cotas).</div>
+
+<h2 id="cara">6c. Bocetos sobre una cara</h2>
+<p><b>Boceto en cara</b> (grupo Curvas) pide que pinches una <b>cara plana</b> de un sólido exacto; el boceto nuevo queda sobre esa cara (el eje u, lo más parecido a X) y se entra a dibujar. Es lo más cómodo para taladros, cajeados o resaltes: dibuja y extruye restando o uniendo.</p>
+<p>El boceto <b>sigue a la cara</b>: si la pieza cambia de grueso o de medida (por ejemplo con una variable), el boceto se mueve con ella. Se puede cambiar de cara con «Elegir otra cara…» en Propiedades, y el desfase lo separa de la cara.</p>
 
 <h2 id="curva3d">7. Curvas 3D y hélices</h2>
 <p>La <b>Curva 3D</b> es una spline, polilínea o NURBS con puntos en el espacio. Se usa como <b>trayectoria</b> de un barrido. En la vista, clic en un punto para elegirlo y arrastra las flechas del gizmo para moverlo; doble clic en la curva añade un punto entre dos; <kbd>Supr</kbd> lo borra. En Propiedades se pueden escribir las coordenadas y añadir puntos al final.</p>

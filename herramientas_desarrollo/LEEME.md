@@ -29,11 +29,14 @@ El `.wasm` de OpenCascade va en un archivo aparte, como pide la LGPL: se puede c
 | `03_brep.js` | Planos de boceto (`marcoPlano`), curvas → aristas (polilínea con puntos de curva, spline, NURBS con pesos, arco, círculo), regiones con agujeros y cadenas de curvas abiertas, mallado, aristas y caras con su punto medio / centro (para reconocerlas tras regenerar), booleanas, transformaciones, STEP |
 | `04_malla.js` | Mallas con Manifold, subdivisión Catmull-Clark, jaulas (caja, esfera, cilindro, toro, plano) y simetría, formas implícitas (SDF con uniones suaves), deformadores, suavizado, STL y OBJ |
 | `05_operaciones.js` | Catálogo de operaciones (`TIPOS`): campos del panel y función `evaluar` de cada una |
+| `06b_variables.js` | Variables y expresiones (analizador propio, sin eval), panel y ventana de variables |
 | `06_documento.js` | Documento, regeneración con caché (solo se recalcula desde la primera operación que cambia), deshacer/rehacer, añadir/borrar/mover operaciones, guardar y abrir |
 | `07_vista.js` | Vista 3D (Z arriba), geometría de los cuerpos en caché por forma, guías, proyección y cámara |
 | `08_edicion.js` | Edición en la vista: herramientas de boceto, imán, gizmo (TransformControls), jaula, SDF, aristas y caras, teclado |
+| `08b_restricciones.js` | Cotas y restricciones del boceto: residuos, resolvedor Levenberg-Marquardt con pasadas recentradas, etiquetas en la vista, herramientas y panel |
 | `09_interfaz.js` | Historial, panel de propiedades generado desde los campos, paneles de curvas / puntos / jaula / elementos, exportar, menús |
 | `09m_mueblecad.js` | MUEBLECAD dentro de Mol3D: editar el boceto (mensajes con `assets/mueblecad/mol3d-puente.js`), plano con vistas HLR, sección y cara a DXF (`escribirDXF`) |
+| `09n_herramientas.js` | Medir, vista en sección (plano de corte), reproducir el historial y boceto en cara |
 | `09y_solidcraft.js` | Exportar a SolidCraft (`.sc` con blobs SCMESH01 y JSON plano), el mismo formato que Made-rebanadas |
 | `09z_inicio.js` | Ejemplos, diálogos e inicio |
 

@@ -17,12 +17,19 @@ const TIPOS = {
     ayuda: 'Curvas 2D en un plano: polilíneas, splines, NURBS, arcos y círculos. Las cerradas se pueden extruir, girar, unir en loft…',
     nuevo: () => ({ plano: { base: 'XY', desfase: 0, giro: 0 }, curvas: [] }),
     campos: [
-      { k: 'plano.base', t: 'sel', et: 'Plano', op: Object.keys(PLANOS).map(k => [k, PLANOS[k].nombre]) },
-      { k: 'plano.desfase', t: 'num', et: 'Desfase', u: 'mm', ayuda: 'Distancia del plano al origen, en la dirección de su normal' },
-      { k: 'plano.giro', t: 'num', et: 'Inclinación', u: '°', ayuda: 'Gira el plano alrededor de su eje horizontal' },
+      { k: 'plano.base', t: 'sel', et: 'Plano', op: Object.keys(PLANOS).map(k => [k, PLANOS[k].nombre]).concat([['CARA', 'Sobre una cara de un sólido']]) },
+      { k: 'plano.cara', t: 'accion', et: o => o.plano.cuerpo ? '▭ Elegir otra cara…' : '▭ Elegir la cara en la vista…', fn: 'elegirCaraBoceto', si: o => o.plano.base === 'CARA' },
+      { k: 'plano.desfase', t: 'num', et: 'Desfase', u: 'mm', ayuda: 'Distancia del plano al origen (o a la cara), en la dirección de su normal' },
+      { k: 'plano.giro', t: 'num', et: 'Inclinación', u: '°', ayuda: 'Gira el plano alrededor de su eje horizontal', si: o => o.plano.base !== 'CARA' },
     ],
     evaluar(o, ctx) {
-      const fr = marcoPlano(o.plano), fl = ctx.flecha;
+      const fr = resolverMarco(o, ctx), fl = ctx.flecha;
+      let restrMal = false;
+      if (o.restr && o.restr.length) {
+        const arr = ED.arrastre && ED.arrastre.tipo === 'boceto' && UI.edita === o.id ? ED.arrastre : null;
+        const rr = resolverRestricciones(o, arr);
+        if (!rr.ok) { restrMal = true; ctx.aviso('Las cotas y restricciones no se pueden cumplir todas a la vez'); }
+      }
       const curvas = o.curvas.map(c => {
         try { return { pts3: puntosCurva(c, fr, fl), cerrada: esCerrada(c), ctrl: c.pts.map(p => a3d(fr, p)), tipo: c.tipo }; }
         catch (e) { return { pts3: [], cerrada: false, ctrl: c.pts.map(p => a3d(fr, p)), tipo: c.tipo, error: textoError(e) }; }
@@ -30,7 +37,7 @@ const TIPOS = {
       ctx.datos.set(o.id, { tipo: 'boceto', fr, curvas: o.curvas });
       const errs = curvas.filter(c => c.error);
       if (errs.length) ctx.aviso('Curva no válida: ' + errs[0].error);
-      return { guia: { tipo: 'boceto', fr, curvas } };
+      return { guia: { tipo: 'boceto', fr, curvas }, restrMal };
     },
   },
   curva3d: {
@@ -554,8 +561,36 @@ function jaulaMovida(o) {
 function refsDe(o) {
   const r = [];
   ['boceto', 'perfil', 'trayectoria', 'cuerpo'].forEach(k => o[k] && r.push(o[k]));
+  if (o.plano && o.plano.base === 'CARA' && o.plano.cuerpo) r.push(o.plano.cuerpo);
   if (o.objetivo && (o.op ? o.op !== 'nuevo' : true)) r.push(o.objetivo);
   (o.bocetos || []).forEach(x => r.push(x));
   (o.herramientas || []).forEach(x => r.push(x));
   return r.filter(Boolean);
 }
+
+/* ----- boceto sobre una cara: el plano sigue a la cara aunque la pieza cambie ----- */
+function alinearMarco(fr) {
+  // eje u lo más parecido a X (o a Y si la cara mira hacia X); origen: el punto de la cara más cercano al origen
+  let u = [1, 0, 0]; if (Math.abs(v3.dot(u, fr.n)) > 0.95) u = [0, 1, 0];
+  u = v3.norm(v3.res(u, v3.esc(fr.n, v3.dot(u, fr.n))));
+  const v = v3.cruz(fr.n, u), o = v3.res([0, 0, 0], v3.esc(fr.n, v3.dot(v3.res([0, 0, 0], fr.o), fr.n)));
+  return { o, x: u, y: v, n: fr.n };
+}
+function resolverMarco(o, ctx) {
+  const pl = o.plano;
+  if (pl.base !== 'CARA') return marcoPlano(pl);
+  let fr = null;
+  const c = pl.cuerpo && ctx.cuerpos.get(pl.cuerpo);
+  if (c && c.tipo === 'brep' && pl.cara) {
+    const lista = carasB(c.forma), cj = cajaB(c.forma), i = buscarCara(lista, pl.cara, cj.diag * 0.08, cj);
+    if (i >= 0) { const f = marcoCara(lista[i].cara); if (f) { fr = alinearMarco(f); pl.marco = { o: fr.o.map(v => +v.toFixed(5)), x: fr.x.map(v => +v.toFixed(7)), y: fr.y.map(v => +v.toFixed(7)), n: fr.n.map(v => +v.toFixed(7)) }; } }
+  }
+  if (!fr) {
+    if (!pl.cuerpo) ctx.aviso('Elige la cara con «Elegir la cara en la vista»');
+    else ctx.aviso('La cara de este boceto ya no se encuentra: se usa su última posición');
+    fr = pl.marco ? clonar(pl.marco) : marcoPlano({ base: 'XY' });
+  }
+  if (pl.desfase) fr = Object.assign({}, fr, { o: v3.sum(fr.o, v3.esc(fr.n, pl.desfase)) });
+  return fr;
+}
+function marcoBoceto(o) { const r = CACHE.res[o.id]; return (r && r.guia && r.guia.fr) || marcoPlano(o.plano.base === 'CARA' ? Object.assign({}, o.plano, { base: 'XY' }) : o.plano); }
