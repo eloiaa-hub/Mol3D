@@ -33,6 +33,7 @@ El `.wasm` de OpenCascade va en un archivo aparte, como pide la LGPL: se puede c
 | `07_vista.js` | Vista 3D (Z arriba), geometría de los cuerpos en caché por forma, guías, proyección y cámara |
 | `08_edicion.js` | Edición en la vista: herramientas de boceto, imán, gizmo (TransformControls), jaula, SDF, aristas y caras, teclado |
 | `09_interfaz.js` | Historial, panel de propiedades generado desde los campos, paneles de curvas / puntos / jaula / elementos, exportar, menús |
+| `09m_mueblecad.js` | MUEBLECAD dentro de Mol3D: editar el boceto (mensajes con `assets/mueblecad/mol3d-puente.js`), plano con vistas HLR, sección y cara a DXF (`escribirDXF`) |
 | `09y_solidcraft.js` | Exportar a SolidCraft (`.sc` con blobs SCMESH01 y JSON plano), el mismo formato que Made-rebanadas |
 | `09z_inicio.js` | Ejemplos, diálogos e inicio |
 
@@ -42,3 +43,13 @@ El `.wasm` de OpenCascade va en un archivo aparte, como pide la LGPL: se puede c
 2. En `evaluar`, lee los cuerpos con `cuerpo(ctx, id)` y los bocetos con `datoBoceto(ctx, id)`; guarda el resultado con `aplicarResultado(ctx, o, { tipo: 'brep', forma })` o `{ tipo: 'malla', malla }`.
 3. Si referencia otras operaciones con un campo nuevo, añádelo en `refsDe` (para comprobar el orden del historial).
 4. `./construir.sh` y abre `Mol3D.html`.
+
+## MUEBLECAD 2D
+
+`assets/mueblecad/` es una copia de MUEBLECAD 2D (repositorio Boceto-Render-3D). Solo lleva una línea añadida al final de `mueblecad.html`:
+
+```html
+<script src="mol3d-puente.js"></script>
+```
+
+Para actualizarlo, copia de nuevo `mueblecad.html` y su manual y vuelve a añadir esa línea. El puente usa las funciones globales de MUEBLECAD (`D`, `nueva`, `spInterp`, `arc3`, `prims`, `jsonDoc`…) y solo actúa con `?modo=mol3d`. El plano usa el modo que ya tenía para Boceto (`?desde=boceto`, mensaje `boceto-mueble-envio`).

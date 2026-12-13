@@ -50,7 +50,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 
 <header class="port">
   <h1>Mol3D</h1>
-  <p>Manual de uso · versión 1.1 · Modelador 3D con historial de operaciones, sin internet · Por Eloi A.A.</p>
+  <p>Manual de uso · versión 1.2 · Modelador 3D con historial de operaciones, sin internet · Por Eloi A.A.</p>
 </header>
 
 <figure><img src="img/pantalla.jpg" alt="La pantalla de Mol3D con el jarrón de ejemplo"></figure>
@@ -72,6 +72,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
   <a href="#exactos">14. Sólidos exactos y mallas</a><br>
   <a href="#historial">15. Trabajar con el historial</a><br>
   <a href="#vista">16. La vista 3D</a><br>
+  <a href="#mueblecad">16b. MUEBLECAD 2D: bocetos, plano y DXF</a><br>
   <a href="#exportar">17. Exportar e importar</a><br>
   <a href="#archivos">18. Guardar, abrir y ejemplos</a><br>
   <a href="#teclas">19. Atajos de teclado</a><br>
@@ -249,6 +250,21 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
   <li><b>Modo</b>: sombreado, transparente (para ver el interior) o alambre.</li>
   <li>Los sólidos exactos se dibujan con sus aristas; las mallas, lisas.</li>
 </ul>
+
+<h2 id="mueblecad">16b. MUEBLECAD 2D: bocetos, plano y DXF</h2>
+<p>Mol3D lleva dentro una copia de <b>MUEBLECAD 2D</b> (el de Boceto a Render 3D). Se usa para tres cosas:</p>
+<h3>Editar un boceto con MUEBLECAD</h3>
+<p>Con un boceto elegido, pulsa <b>▱ Editar en MUEBLECAD 2D</b> (en Propiedades) o <b>▱ MUEBLECAD</b> (en la barra azul mientras lo editas). Se abre MUEBLECAD encima con las curvas del boceto: el eje u del boceto es la X de MUEBLECAD y el eje v, la Y. Ahí tienes todas sus herramientas: <b>cotas</b> (escribe una medida en una cota y la geometría se estira), recortar, desfase (equidistante), empalme, chaflán, alargar, imanes, rastreo, DXF… Al terminar pulsa <b>✓ Usar en Mol3D</b>: las curvas vuelven al boceto y todo el modelo se recalcula. <b>✕ Cancelar</b> vuelve sin cambiar nada.</p>
+<div class="caja">El dibujo de MUEBLECAD (con sus cotas y textos) se guarda dentro del boceto: al volver a abrirlo aparece igual. Si mientras tanto mueves puntos con el editor de Mol3D, se abre con las curvas nuevas y las cotas de antes no se conservan (el programa lo avisa).</div>
+<p>Las líneas, polilíneas (también con arcos), arcos, círculos y splines pasan tal cual; las elipses se convierten en splines. Un contorno hecho con varias líneas y arcos que se tocan funciona como región para extruir o girar. Las cotas, textos y sombreados se quedan en MUEBLECAD.</p>
+<h3>Plano en MUEBLECAD</h3>
+<p><b>🛠 Herramientas → Plano en MUEBLECAD 2D</b> calcula el <b>alzado</b>, la <b>planta</b> y el <b>perfil izquierdo</b> de los sólidos exactos visibles, con las aristas <b>vistas</b> y <b>ocultas</b>, y los abre en MUEBLECAD (en otra ventana) colocados en una lámina con rótulo y cotas generales. Desde ahí se acota y se saca en PDF o DXF. Si el navegador bloquea la ventana, permite las ventanas emergentes para este archivo.</p>
+<h3>Sección y cara a DXF</h3>
+<ul>
+  <li><b>Sección a DXF…</b>: corta los cuerpos visibles (exactos o mallas) con un plano XY, XZ o YZ al desfase que digas y guarda el contorno en DXF.</li>
+  <li><b>Cara a DXF</b>: pincha una cara plana de un sólido exacto; se guarda su contorno con los agujeros, llevado al origen.</li>
+</ul>
+<p>Las rectas, arcos y círculos salen como LINE, ARC y CIRCLE, en mm, listos para el Calcador, el Generador de G-code o MUEBLECAD.</p>
 
 <h2 id="exportar">17. Exportar e importar</h2>
 <figure><img class="estrecha" src="img/exportar.jpg" alt="Menú Exportar" style="max-width:520px"></figure>

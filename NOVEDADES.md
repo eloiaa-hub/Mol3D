@@ -1,5 +1,13 @@
 # Novedades de Mol3D
 
+## v1.2 — MUEBLECAD 2D dentro de Mol3D
+
+- **Editar un boceto en MUEBLECAD 2D** (botón «▱ Editar en MUEBLECAD 2D» del boceto o «▱ MUEBLECAD» de la barra azul): se abre encima con todas sus herramientas (cotas que cambian la medida, recortar, desfase, empalme, chaflán, alargar, imanes, DXF…). Al pulsar «✓ Usar en Mol3D» las curvas vuelven al boceto y el modelo se recalcula. El dibujo de MUEBLECAD (con sus cotas) se guarda dentro del boceto y se recupera al volver a abrirlo, mientras no se cambien las curvas en Mol3D.
+- Las polilíneas de Mol3D admiten **arcos entre puntos** (abombamiento, como en MUEBLECAD y en el DXF) y las NURBS su **vector de nudos**: las curvas de MUEBLECAD llegan exactas.
+- **Plano en MUEBLECAD 2D** (🛠 Herramientas): alzado, planta y perfil izquierdo de los sólidos visibles, con aristas vistas y ocultas calculadas por OpenCascade, en una lámina con rótulo y cotas generales, lista para acotar y sacar en PDF o DXF.
+- **Sección a DXF** y **Cara a DXF** (🛠 Herramientas) para la Suite CNC: las rectas, arcos y círculos salen como LINE, ARC y CIRCLE (en mm). La cara se lleva al origen.
+- La copia de MUEBLECAD va en `assets/mueblecad/` con su manual; el puente es `assets/mueblecad/mol3d-puente.js` (una sola línea añadida a `mueblecad.html`).
+
 ## v1.1
 
 - **Exportar a SolidCraft**: `.sc` (su archivo de siempre) y JSON plano, con cada cuerpo con su nombre y su color (como malla, el mismo formato que Made-rebanadas). Para conservar las caras exactas en SolidCraft, sigue sirviendo el STEP.

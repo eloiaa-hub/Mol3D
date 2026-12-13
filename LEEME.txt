@@ -1,4 +1,4 @@
-MOL3D — Por Eloi A.A.   (versión 1.1)
+MOL3D — Por Eloi A.A.   (versión 1.2)
 
 Modelador 3D con historial de operaciones: bocetos y curvas editables, sólidos exactos y formas orgánicas.
 
@@ -12,6 +12,7 @@ Copia siempre la carpeta completa:
   assets/js     programa (app.js), Three.js, OpenCascade y Manifold empaquetados sin módulos
   assets/css    estilos
   assets/miniaturas  imágenes de los ejemplos y de las formas de partida
+  assets/mueblecad  MUEBLECAD 2D (editar bocetos, plano) con su manual
   ayuda/        manual y capturas
   herramientas_desarrollo/  solo para cambiar el programa (ver su LEEME.md)
 

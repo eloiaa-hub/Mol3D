@@ -1,6 +1,6 @@
 # Mol3D — Por Eloi A.A.
 
-**Versión 1.1** · novedades en [NOVEDADES.md](NOVEDADES.md)
+**Versión 1.2** · novedades en [NOVEDADES.md](NOVEDADES.md)
 
 **Portada en línea:** <https://eloiaa-hub.github.io/Mol3D/>
 
@@ -22,6 +22,7 @@ Funciona en el navegador (Chrome, Edge o Firefox), sin instalar nada y **sin con
 - **Curvas 3D** (spline, polilínea o NURBS, también hélices) para barridos.
 - **Sólidos exactos (OpenCascade)**: primitivas (caja, cilindro, esfera, cono, toro), **extrusión** (recta, simétrica o ahusada), **revolución**, **loft** entre perfiles, **barrido**, **booleanas**, **redondeos** y **chaflanes** eligiendo las aristas con el ratón, **vaciado** (cáscara), mover / girar / escalar, **matriz** lineal o circular y **simetría**.
 - **Formas orgánicas**: **mallas de subdivisión** (Catmull-Clark) con jaula de vértices editable y simetría, **formas implícitas (SDF)** con esferas, cápsulas, cajas, toros y cilindros que se funden con uniones suaves, **deformadores** (torcer, afilar, doblar, ondular, inflar) y **suavizado** de mallas.
+- **MUEBLECAD 2D integrado**: editar los bocetos con sus herramientas y cotas, plano de alzado, planta y perfil con aristas ocultas, y sección o cara a DXF para la Suite CNC.
 - Sólidos exactos y mallas se pueden combinar en booleanas (con Manifold).
 - **Exportar**: **STL** (impresión 3D), **OBJ** (Blender), **STEP** (Fusion, FreeCAD, SolidWorks, SolidCraft) y **SolidCraft** (`.sc` o JSON plano). **Importar** STEP y STL. Imagen PNG.
 - Proyecto en **JSON** con todo el historial; se guarda una copia automática en el navegador.
@@ -38,6 +39,7 @@ Funciona en el navegador (Chrome, Edge o Firefox), sin instalar nada y **sin con
 | `assets/js/manifold-*.js` | [Manifold](https://github.com/elalish/manifold), comprimido en un `.js` |
 | `assets/miniaturas/` | Imágenes de los ejemplos y de las formas de partida |
 | `assets/css/estilo.css` | Estilos (los de la Suite) |
+| `assets/mueblecad/` | Copia de MUEBLECAD 2D (de Boceto a Render 3D) con su manual y el puente `mol3d-puente.js` |
 | `ayuda/` | Manual (`manual.html`, `manual.pdf`) y capturas |
 | `herramientas_desarrollo/` | Solo para cambiar el programa (ver su `LEEME.md`) |
 

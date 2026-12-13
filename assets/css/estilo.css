@@ -170,3 +170,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .tarjeta.con-img > b,.tarjeta.con-img > span{padding:0 12px}
 .tarjeta .mini{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;border-bottom:1px solid var(--borde);background:var(--vista);margin-bottom:4px}
 .tarjeta .ic-mini{color:var(--acento)}
+/* MUEBLECAD dentro de Mol3D */
+.mc-ventana{position:fixed;inset:0;z-index:90;background:var(--fondo);display:flex;flex-direction:column}
+.mc-ventana iframe{flex:1;border:0;width:100%;height:100%;background:#fff}
+.mc-carga{position:absolute;left:50%;top:40%;transform:translateX(-50%);color:var(--suave);font-size:15px}

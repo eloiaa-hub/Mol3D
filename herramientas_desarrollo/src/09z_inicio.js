@@ -100,6 +100,13 @@ function dialogoInicio(primera) {
 }
 
 /* ===================== INICIO ===================== */
+function menuHerramientas() {
+  return [
+    { txt: '📐 Plano en MUEBLECAD 2D (alzado, planta y perfil)', fn: planoEnMueblecad, titulo: 'Vistas de los sólidos visibles con aristas vistas y ocultas, para acotarlas y sacar el plano en PDF o DXF' },
+    { txt: '✂ Sección a DXF…', fn: dialogoSeccionDXF, titulo: 'Corta los cuerpos con un plano y guarda el contorno en DXF para la Suite CNC' },
+    { txt: '▭ Cara a DXF (pincha una cara plana)', fn: modoCaraDXF, titulo: 'Guarda en DXF el contorno de una cara plana, con sus agujeros' },
+  ];
+}
 function enlazarBarra() {
   $('#bNuevo').onclick = () => {
     if (UI.sucio && D.operaciones.length && !confirm('¿Empezar un modelo nuevo? Los cambios sin guardar se pierden.')) return;
@@ -119,6 +126,7 @@ function enlazarBarra() {
     { txt: '◆ SolidCraft (JSON plano)', fn: () => exportar('scjson'), titulo: 'El mismo documento de SolidCraft en texto, con las mallas dentro' },
   ]);
   $('#bImagen').onclick = imagenPNG;
+  $('#bHerr').onclick = ev => menu(ev.currentTarget, menuHerramientas());
   $('#bTema').onclick = () => tema(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   $('#bAyuda').onclick = () => window.open('ayuda/manual.html', '_blank');
   $$('[data-cam]').forEach(b => b.onclick = () => camara(b.dataset.cam));
@@ -151,6 +159,6 @@ async function iniciar() {
   camara('iso');
   dialogoInicio(true);
 }
-window.Mol3D = { _dbg: { aristasB: (...a) => aristasB(...a), cajaB: (...a) => cajaB(...a), puntosArista: (...a) => puntosArista(...a), explorar: (...a) => explorar(...a), unicas: (...a) => unicas(...a), jaulaMovida: (...a) => jaulaMovida(...a) }, get D() { return D; }, get ESTADO() { return ESTADO; }, K, cargarEjemplo, regenerar, actualizarTodo, entrarEdicion, salirEdicion, nuevaOperacion, exportar, camara, UI, G, TIPOS, CACHE };
+window.Mol3D = { _dbg: { aristasB: (...a) => aristasB(...a), cajaB: (...a) => cajaB(...a), puntosArista: (...a) => puntosArista(...a), explorar: (...a) => explorar(...a), unicas: (...a) => unicas(...a), jaulaMovida: (...a) => jaulaMovida(...a), vistasHLR: (...a) => vistasHLR(...a), explorarA: s => explorar(s, 'TopAbs_EDGE') }, get D() { return D; }, get ESTADO() { return ESTADO; }, K, cargarEjemplo, regenerar, actualizarTodo, entrarEdicion, salirEdicion, nuevaOperacion, exportar, camara, UI, G, TIPOS, CACHE };
 document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', iniciar) : iniciar();
 })();

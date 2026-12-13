@@ -48,8 +48,18 @@ function aristaSpline(pts3, cerrada) {
   if (!it.IsDone()) throw new Error('la spline no se puede calcular (¿puntos repetidos?)');
   return new oc.BRepBuilderAPI_MakeEdge(it.Curve()).Edge();
 }
-function aristaNurbs(pts3, pesos, grado, cerrada) {
+function aristaNurbs(pts3, pesos, grado, cerrada, nudos) {
   const oc = K.oc, n = pts3.length;
+  if (!cerrada && nudos && grado && nudos.length === n + grado + 1) { // vector de nudos completo (viene de MUEBLECAD)
+    const dist_ = [], mult = [];
+    nudos.forEach(k => { if (dist_.length && Math.abs(k - dist_[dist_.length - 1]) < 1e-12) mult[mult.length - 1]++; else { dist_.push(k); mult.push(1); } });
+    const w = new oc.NCollection_Array1_double(1, n);
+    for (let i = 0; i < n; i++) w.SetValue(i + 1, Math.max(0.01, (pesos && pesos[i]) || 1));
+    const kn = new oc.NCollection_Array1_double(1, dist_.length), mu = new oc.NCollection_Array1_int(1, dist_.length);
+    dist_.forEach((k, i) => { kn.SetValue(i + 1, k); mu.SetValue(i + 1, mult[i]); });
+    const cv = new oc.Geom_BSplineCurve(arrayPuntos(pts3), w, kn, mu, grado, false);
+    return new oc.BRepBuilderAPI_MakeEdge(cv).Edge();
+  }
   const w = new oc.NCollection_Array1_double(1, n);
   for (let i = 0; i < n; i++) w.SetValue(i + 1, Math.max(0.01, (pesos && pesos[i]) || 1));
   let deg, kn, mu;
@@ -94,7 +104,7 @@ function aristasCurva(c, fr) {
   if (P3.length < 2) throw new Error('la curva necesita al menos 2 puntos');
   if (c.tipo === 'polilinea') return aristasPerfil(c, fr, cerr);
   if (c.tipo === 'spline') return [aristaSpline(P3, cerr && P3.length > 2)];
-  if (c.tipo === 'nurbs') return [aristaNurbs(P3, c.pesos, c.grado, cerr && P3.length > 2)];
+  if (c.tipo === 'nurbs') return [aristaNurbs(P3, c.pesos, c.grado, cerr && P3.length > 2, c.nudos)];
   if (c.tipo === 'arco') { if (P3.length < 3) return [aristaRecta(P3[0], P3[1])]; return [aristaArco(P3[0], P3[1], P3[2])]; }
   if (c.tipo === 'circulo') return [aristaCirculo(P3[0], Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]), fr.n)];
   throw new Error('tipo de curva desconocido: ' + c.tipo);
@@ -102,6 +112,7 @@ function aristasCurva(c, fr) {
 /* polilínea con puntos de curva: los tramos entre esquinas que tienen puntos de curva son splines
    que pasan por ellos; los demás, rectas (como un perfil de torno o de mueble) */
 function aristasPerfil(c, fr, cerr) {
+  if (c.combas && c.combas.some(b => Math.abs(b) > 1e-9)) return aristasCombas(c, fr, cerr);
   const L = [];
   c.pts.forEach((p, i) => { const s = !!(c.suaves && c.suaves[i]); if (!L.length || Math.hypot(p[0] - L[L.length - 1].p[0], p[1] - L[L.length - 1].p[1]) > 1e-6) L.push({ p, s }); });
   if (cerr && L.length > 2 && Math.hypot(L[0].p[0] - L[L.length - 1].p[0], L[0].p[1] - L[L.length - 1].p[1]) < 1e-6) L.pop();
@@ -128,6 +139,21 @@ function aristasPerfil(c, fr, cerr) {
       e.push(pts.length === 2 ? aristaRecta(pts[0], pts[1]) : aristaSpline(pts, false));
       tramo = [i];
     }
+  }
+  return e;
+}
+// polilínea con abombamiento (arcos entre puntos, como en MUEBLECAD y en el DXF): b = tan(ángulo/4), positivo = antihorario
+function aristasCombas(c, fr, cerr) {
+  const L = [];
+  c.pts.forEach((p, i) => { const b = +(c.combas[i] || 0); if (!L.length || Math.hypot(p[0] - L[L.length - 1].p[0], p[1] - L[L.length - 1].p[1]) > 1e-6) L.push({ p, b }); else L[L.length - 1].b = b; });
+  if (cerr && L.length > 2 && Math.hypot(L[0].p[0] - L[L.length - 1].p[0], L[0].p[1] - L[L.length - 1].p[1]) < 1e-6) L.pop();
+  const e = [], n = L.length, m = cerr ? n : n - 1;
+  for (let i = 0; i < m; i++) {
+    const a = L[i].p, q = L[(i + 1) % n].p, b = L[i].b;
+    if (Math.abs(b) < 1e-9) { e.push(aristaRecta(a3d(fr, a), a3d(fr, q))); continue; }
+    const d = Math.hypot(q[0] - a[0], q[1] - a[1]), u = [(q[0] - a[0]) / d, (q[1] - a[1]) / d], nrm = [-u[1], u[0]], s = b * d / 2;
+    const mid = [(a[0] + q[0]) / 2 - nrm[0] * s, (a[1] + q[1]) / 2 - nrm[1] * s];
+    e.push(aristaArco(a3d(fr, a), a3d(fr, mid), a3d(fr, q)));
   }
   return e;
 }

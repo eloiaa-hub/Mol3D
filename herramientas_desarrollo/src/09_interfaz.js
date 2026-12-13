@@ -110,6 +110,7 @@ function pintarPropiedades() {
     if (c.si && !c.si(o)) continue;
     h += campoHTML(o, c);
   }
+  if (o.tipo === 'boceto') h += '<button class="ancho" id="pMueblecad" title="Dibuja, acota, recorta, desfasa y empalma con todas las herramientas de MUEBLECAD 2D; al aceptar, las curvas vuelven aquí">▱ Editar en MUEBLECAD 2D' + (o.mc ? ' (con sus cotas)' : '') + '</button>';
   if (o.tipo === 'boceto') h += panelCurvas(o);
   if (o.tipo === 'curva3d') h += panelPuntos3d(o);
   if (o.tipo === 'jaula') h += panelJaula(o);
@@ -196,6 +197,7 @@ function enlazarCampos(cont, o) {
   cont.querySelectorAll('[data-vacia]').forEach(el => el.onclick = () => { setK(o, el.dataset.vacia, []); if ('todas' in o) o.todas = false; cambio(); });
   cont.querySelectorAll('[data-accion]').forEach(el => el.onclick = () => ACCIONES[el.dataset.accion](o));
   enlazarPanelCurvas(cont, o); enlazarPanelElementos(cont, o); enlazarPanelJaula(cont, o); enlazarPanelPuntos3d(cont, o);
+  const pm = $('#pMueblecad'); if (pm) pm.onclick = () => editarEnMueblecad(o);
   const pe = $('#pEditar'); if (pe) pe.onclick = () => { UI.edita === o.id ? salirEdicion() : entrarEdicion(o.id); };
   $('#pSubir').onclick = () => { if (moverOperacion(o.id, -1)) cambio(); };
   $('#pBajar').onclick = () => { if (moverOperacion(o.id, 1)) cambio(); };
