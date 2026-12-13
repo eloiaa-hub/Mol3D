@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mol3D — Por Eloi A.A.</title>
+<link rel="stylesheet" href="assets/css/estilo.css?v=202612132129">
+</head>
+<body>
+<header class="barra">
+  <div class="marca">
+    <a href="index.html" class="ir-portada" title="Portada de Mol3D">⌂</a>
+    <span class="logo">◈</span>
+    <div><b>Mol3D</b> <span class="version" id="version">v1.0</span> <span class="autor">— Por Eloi A.A.</span></div>
+    <input type="text" id="nombreDoc" class="nombre-doc" title="Nombre del modelo" value="Modelo">
+  </div>
+  <div class="grupo">
+    <button id="bNuevo" title="Modelo nuevo"><span>🗋</span><span class="txt"> Nuevo</span></button>
+    <button id="bAbrir" title="Abrir proyecto (.json)"><span>📂</span><span class="txt"> Abrir</span></button>
+    <button id="bGuardar" title="Guardar proyecto con su historial (.json) · Ctrl+S"><span>💾</span><span class="txt"> Guardar</span></button>
+    <button id="bEjemplos" title="Abrir un modelo de ejemplo"><span>✨</span><span class="txt"> Ejemplos</span></button>
+    <span class="sep"></span>
+    <button id="bDeshacer" title="Deshacer (Ctrl+Z)">↶</button>
+    <button id="bRehacer" title="Rehacer (Ctrl+Y)">↷</button>
+    <span class="sep"></span>
+    <button id="bExportar" class="primario" title="Guardar los cuerpos visibles para otros programas: STL, OBJ o STEP"><span>🧊</span><span class="txt"> Exportar</span></button>
+    <button id="bImagen" title="Guardar la vista como imagen PNG"><span>📷</span><span class="txt"> Imagen</span></button>
+    <span class="sep"></span>
+    <button id="bTema" title="Modo claro / oscuro">🌓</button>
+    <button id="bAyuda" title="Manual de uso"><span>❓</span><span class="txt"> Ayuda</span></button>
+  </div>
+</header>
+
+<main class="app">
+  <aside class="panel izq">
+    <section>
+      <h3>Añadir</h3>
+      <div id="anadir"></div>
+    </section>
+    <section class="crece">
+      <h3>Historial <span class="cuenta" id="cuentaOps">0</span></h3>
+      <p class="nota">Doble clic: editar · arrastra para reordenar · ⤓ mueve el final</p>
+      <ul class="lista historial" id="historial"></ul>
+    </section>
+  </aside>
+
+  <section class="centro">
+    <div class="vbarra">
+      <div class="grupo-v">
+        <button data-cam="encuadrar" title="Encuadrar todo (F)">⛶</button>
+        <button data-cam="iso" title="Perspectiva">◩</button>
+        <button data-cam="frente" title="Alzado (de frente)">Alz</button>
+        <button data-cam="lado" title="Perfil (lado)">Perf</button>
+        <button data-cam="planta" title="Planta (desde arriba)">Pla</button>
+      </div>
+      <select id="modoVista" title="Cómo se ven los cuerpos">
+        <option value="sombreado">Sombreado</option>
+        <option value="rayos">Transparente</option>
+        <option value="alambre">Alambre</option>
+      </select>
+      <span class="coord" id="coord"></span>
+      <span class="estado" id="estado">Cargando…</span>
+    </div>
+    <div class="vista v3d">
+      <canvas id="c3d"></canvas>
+      <div class="barra-edicion oculto" id="barraEdicion"></div>
+      <div class="ayuda-raton">Izq: girar · Der: desplazar · Rueda: zoom</div>
+    </div>
+  </section>
+
+  <aside class="panel der">
+    <section class="crece">
+      <h3 id="titProps">Propiedades</h3>
+      <div id="props"></div>
+    </section>
+  </aside>
+</main>
+
+<div class="carga" id="carga">
+  <div class="caja-carga">
+    <div class="logo-carga">◈ Mol3D</div>
+    <div class="barra-carga"><div id="cargaBarra"></div></div>
+    <div id="cargaTxt">Preparando…</div>
+  </div>
+</div>
+<div class="aviso" id="aviso"></div>
+
+<script src="assets/js/three-bundle.js?v=202612132129"></script>
+<script src="assets/js/app.js?v=202612132129"></script>
+</body>
+</html>

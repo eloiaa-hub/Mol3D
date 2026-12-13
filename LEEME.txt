@@ -1,0 +1,17 @@
+MOL3D — Por Eloi A.A.   (versión 1.0)
+
+Modelador 3D con historial de operaciones: bocetos y curvas editables, sólidos exactos y formas orgánicas.
+
+Abre con doble clic: Mol3D.html  (Chrome, Edge o Firefox; no necesita internet)
+Portada: index.html
+Manual: ayuda/manual.html y ayuda/manual.pdf
+Exporta: STL (impresión 3D), OBJ (Blender), STEP (CAD) e imagen PNG · Importa: STEP y STL
+Proyecto: .mol3d.json con todo el historial (botón 💾 Guardar)
+
+Copia siempre la carpeta completa:
+  assets/js     programa (app.js), Three.js, OpenCascade y Manifold empaquetados sin módulos
+  assets/css    estilos
+  ayuda/        manual y capturas
+  herramientas_desarrollo/  solo para cambiar el programa (ver su LEEME.md)
+
+Licencias: programa EUPL-1.2 · manual CC BY-SA 4.0 · Three.js MIT · OpenCascade LGPL-2.1 · Manifold Apache-2.0

@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual — Mol3D</title>
+<style>
+:root{--t:#1f2329;--s:#5d6672;--a:#1f6fd1;--b:#d9dde3;--f:#f6f7f9;--m:#a8743f}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--t);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.pag{max-width:880px;margin:0 auto;padding:36px 28px 60px}
+header.port{border-bottom:3px solid var(--m);padding-bottom:16px;margin-bottom:26px}
+header.port h1{margin:0;font-size:30px}
+header.port p{margin:4px 0 0;color:var(--s)}
+h2{font-size:21px;margin:34px 0 10px;padding-top:6px;border-top:1px solid var(--b)}
+h3{font-size:16px;margin:22px 0 6px}
+p,li{margin:6px 0}
+img{max-width:100%;border:1px solid var(--b);border-radius:6px;display:block;margin:12px auto}
+figure{margin:14px 0}
+figcaption{text-align:center;color:var(--s);font-size:13px}
+.caja{background:var(--f);border-left:4px solid var(--a);padding:10px 14px;border-radius:4px;margin:12px 0}
+.caja.taller{border-left-color:var(--m)}
+.caja.aviso{border-left-color:#d9822b;background:#fdf3e7}
+kbd{border:1px solid var(--b);border-bottom-width:2px;border-radius:4px;padding:0 5px;font:12px ui-monospace,monospace;background:#fff}
+code{font:13px ui-monospace,monospace;background:var(--f);padding:0 4px;border-radius:3px}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14px}
+th,td{border:1px solid var(--b);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--f)}
+.ind{columns:2;gap:30px;font-size:14px}
+.ind a{color:var(--a);text-decoration:none}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.dos img{margin:6px auto}
+.estrecha{max-width:330px}
+footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-top:10px;color:var(--s);font-size:12.5px}
+@media screen and (max-width:700px){.dos{grid-template-columns:1fr}.ind{columns:1}}
+@media print{
+  body{font-size:10.5pt}
+  .pag{max-width:none;padding:0}
+  h2{break-after:avoid}
+  h3{break-after:avoid}
+  figure,table,.caja,.dos{break-inside:avoid}
+  img{max-height:105mm;width:auto;max-width:100%}
+  .dos img{max-height:95mm}
+  a{color:inherit;text-decoration:none}
+  @page{size:A4;margin:13mm 13mm 14mm}
+}
+</style>
+</head>
+<body><div class="pag">
+
+<header class="port">
+  <h1>Mol3D</h1>
+  <p>Manual de uso · versión 1.0 · Modelador 3D con historial de operaciones, sin internet · Por Eloi A.A.</p>
+</header>
+
+<figure><img src="img/pantalla.jpg" alt="La pantalla de Mol3D con el jarrón de ejemplo"></figure>
+
+<div class="ind">
+  <a href="#que">1. Qué es</a><br>
+  <a href="#abrir">2. Abrir el programa</a><br>
+  <a href="#pantalla">3. La pantalla</a><br>
+  <a href="#idea">4. La idea: el historial</a><br>
+  <a href="#boceto">5. Bocetos</a><br>
+  <a href="#curvas">6. Tipos de curva</a><br>
+  <a href="#curva3d">7. Curvas 3D y hélices</a><br>
+  <a href="#solidos">8. Sólidos: primitivas, extrusión, revolución, loft y barrido</a><br>
+  <a href="#resultado">9. Cuerpo nuevo, unir, restar o intersecar</a><br>
+  <a href="#modificar">10. Modificar: redondeo, chaflán, vaciado, mover, matriz y simetría</a><br>
+  <a href="#jaula">11. Mallas de subdivisión</a><br>
+  <a href="#sdf">12. Formas implícitas (SDF)</a><br>
+  <a href="#deformar">13. Deformar y suavizar</a><br>
+  <a href="#exactos">14. Sólidos exactos y mallas</a><br>
+  <a href="#historial">15. Trabajar con el historial</a><br>
+  <a href="#vista">16. La vista 3D</a><br>
+  <a href="#exportar">17. Exportar e importar</a><br>
+  <a href="#archivos">18. Guardar, abrir y ejemplos</a><br>
+  <a href="#teclas">19. Atajos de teclado</a><br>
+  <a href="#clase">20. Ideas para clase</a><br>
+  <a href="#limites">21. Limitaciones de esta versión</a>
+</div>
+
+<h2 id="que">1. Qué es</h2>
+<p><b>Mol3D</b> es un modelador 3D <b>paramétrico</b>: el modelo no es solo la forma final, sino la <b>lista de operaciones</b> que la ha creado (dibujar un boceto, extruirlo, restarle un cilindro, redondear unas aristas…). Esa lista es el <b>historial</b>, y se puede volver a abrir en cualquier momento: si mueves un punto de una curva del primer boceto, todas las operaciones que vienen después se vuelven a calcular solas.</p>
+<p>Trabaja con dos tipos de geometría:</p>
+<ul>
+  <li><b>Sólidos exactos</b> (B-rep), calculados con <b>OpenCascade</b>, el mismo núcleo que FreeCAD: caras planas, cilíndricas o de forma libre (NURBS) definidas con precisión. Son los de las piezas de CAD y se pueden guardar en <b>STEP</b>.</li>
+  <li><b>Mallas</b> de triángulos, calculadas con <b>Manifold</b>: las formas orgánicas (subdivisión, formas implícitas, deformaciones). Se guardan en <b>STL</b> u <b>OBJ</b>.</li>
+</ul>
+<p>Unidades: <b>milímetros</b>. Ejes: <b>Z hacia arriba</b>, como en la CNC (X rojo, Y verde, Z azul).</p>
+
+<h2 id="abrir">2. Abrir el programa</h2>
+<p>Abre <code>Mol3D.html</code> con doble clic (Chrome, Edge o Firefox actualizados). No necesita internet ni instalar nada. Al arrancar carga los dos motores 3D (unos 10 MB, un par de segundos) y ofrece empezar vacío, <b>seguir con lo último</b> (se guarda una copia automática en el navegador) o abrir un <b>ejemplo</b>.</p>
+<figure><img src="img/inicio.jpg" alt="Ventana de inicio con los ejemplos"><figcaption>Ventana de inicio</figcaption></figure>
+<div class="caja aviso">Copia siempre la <b>carpeta completa</b>: el programa necesita <code>assets</code> (código y motores) y <code>ayuda</code> (este manual).</div>
+
+<h2 id="pantalla">3. La pantalla</h2>
+<ul>
+  <li><b>Barra superior</b>: nombre del modelo, Nuevo, Abrir, Guardar, Ejemplos, deshacer y rehacer, <b>Exportar</b>, Imagen, modo claro u oscuro y Ayuda.</li>
+  <li><b>Izquierda arriba, Añadir</b>: los botones de todas las operaciones, por grupos (Curvas, Sólidos, Combinar, Modificar, Orgánico).</li>
+  <li><b>Izquierda abajo, Historial</b>: las operaciones en orden. Cada fila tiene su icono, su nombre, un aviso si algo va mal (⚠ error, ! atención), ✎ para editarla en la vista, ◉ para mostrar u ocultar y ⤓ para mover el final del historial.</li>
+  <li><b>Centro, la vista 3D</b>, con los botones de cámara (encuadrar, perspectiva, alzado, perfil, planta) y el modo de dibujo (sombreado, transparente, alambre).</li>
+  <li><b>Derecha, Propiedades</b>: las medidas y opciones de la operación elegida en el historial. Cada cambio recalcula el modelo.</li>
+</ul>
+
+<h2 id="idea">4. La idea: el historial</h2>
+<p>Piensa en el historial como una receta. Un ejemplo, el <b>jarrón</b>:</p>
+<ol>
+  <li><b>Boceto</b> «Perfil del jarrón»: medio perfil dibujado en el plano XZ.</li>
+  <li><b>Revolución</b> «Torneado»: gira el perfil 360° alrededor del eje vertical. Ya hay un sólido.</li>
+  <li><b>Vaciado</b> «Hueco»: deja el sólido hueco con paredes de 2,5 mm, quitando la cara de arriba.</li>
+</ol>
+<p>Si abres el boceto (doble clic en su fila) y arrastras un punto del perfil, el jarrón cambia de forma <b>mientras arrastras</b>, y sigue hueco, porque el vaciado se vuelve a aplicar sobre la forma nueva. El programa guarda cada paso calculado: solo rehace desde la operación que ha cambiado, así que retocar algo del final es casi instantáneo.</p>
+<figure><img src="img/boceto.jpg" alt="Editando el perfil del jarrón"><figcaption>Editando el boceto: el punto naranja se está moviendo y el jarrón se recalcula</figcaption></figure>
+
+<h2 id="boceto">5. Bocetos</h2>
+<p>Un <b>boceto</b> es un conjunto de curvas 2D en un plano. Al añadirlo se entra directamente a dibujar; para volver a editarlo: doble clic en su fila del historial, ✎, o «Editar en la vista» en Propiedades.</p>
+<h3>El plano</h3>
+<table>
+  <tr><th>Plano</th><th>Ejes del boceto (u, v)</th><th>Para qué</th></tr>
+  <tr><td>XY (planta)</td><td>u = X, v = Y</td><td>Plantas, piezas para extruir hacia arriba, perfiles de un loft (a distintas alturas con el <b>desfase</b>)</td></tr>
+  <tr><td>XZ (alzado)</td><td>u = X, v = Z</td><td>Perfiles de torno (revolución) y alzados</td></tr>
+  <tr><td>YZ (perfil)</td><td>u = Y, v = Z</td><td>Vistas de lado</td></tr>
+</table>
+<p>El <b>desfase</b> mueve el plano en la dirección de su normal y la <b>inclinación</b> lo gira alrededor de su eje u. Al editar, la vista se pone de frente al plano y aparece su rejilla con los ejes u (rojo) y v (verde); el botón «⊡ De frente» la vuelve a poner así.</p>
+<h3>Herramientas (barra azul de arriba)</h3>
+<table>
+  <tr><th>Herramienta</th><th>Tecla</th><th>Cómo se usa</th></tr>
+  <tr><td>➤ Seleccionar</td><td><kbd>V</kbd></td><td>Clic en un punto para elegirlo y arrastrarlo. Clic en una curva para elegirla. <b>Doble clic</b> sobre una curva añade un punto. <kbd>Supr</kbd> borra el punto (o la curva si no hay punto elegido).</td></tr>
+  <tr><td>⟋ Polilínea</td><td><kbd>L</kbd></td><td>Un clic por punto. Clic en el primer punto para cerrarla; doble clic, <kbd>Intro</kbd>, <kbd>Esc</kbd> o clic derecho para terminarla abierta.</td></tr>
+  <tr><td>∿ Spline</td><td><kbd>S</kbd></td><td>Igual que la polilínea, pero la curva pasa suave por los puntos.</td></tr>
+  <tr><td>⌇ NURBS</td><td><kbd>N</kbd></td><td>Los puntos son de control: la curva no pasa por ellos, los «persigue». Se ve el polígono de control discontinuo.</td></tr>
+  <tr><td>◠ Arco</td><td><kbd>A</kbd></td><td>Clic en el inicio, clic en el final y clic en un punto por donde pasa.</td></tr>
+  <tr><td>◯ Círculo</td><td><kbd>C</kbd></td><td>Clic en el centro y clic en el radio.</td></tr>
+  <tr><td>▭ Rectángulo</td><td><kbd>R</kbd></td><td>Dos esquinas opuestas. Queda como polilínea cerrada de 4 puntos (cada esquina se puede mover).</td></tr>
+  <tr><td>⬡ Polígono</td><td><kbd>P</kbd></td><td>Centro y un vértice; el número de lados se elige en la barra.</td></tr>
+</table>
+<p><b>Imán</b>: con la casilla marcada, los puntos caen en la rejilla del paso indicado (1 mm por defecto). Además, al acercarte a un punto que ya existe en el boceto, el cursor se engancha a él: así una recta empieza exactamente donde acaba un arco.</p>
+<p>Arriba de la vista se ven las coordenadas u, v del cursor. Las coordenadas exactas del punto elegido también se pueden escribir en Propiedades.</p>
+<h3>Agujeros y contornos</h3>
+<ul>
+  <li>Las curvas <b>cerradas</b> son las que se pueden extruir, girar o unir en un loft.</li>
+  <li>Una curva cerrada <b>dentro</b> de otra es un <b>agujero</b> (y una dentro del agujero vuelve a ser cara, como una isla).</li>
+  <li>Varias curvas <b>abiertas que se tocan</b> por sus extremos (por ejemplo un arco y una recta) forman un contorno cerrado.</li>
+</ul>
+
+<h2 id="curvas">6. Tipos de curva</h2>
+<p>En Propiedades, con una curva elegida, se puede cambiar su tipo sin perder los puntos, cerrarla o abrirla, invertir su sentido o borrarla.</p>
+<ul>
+  <li><b>Polilínea</b>: tramos rectos. Cada punto puede ser <b>de esquina</b> o <b>de curva</b> (casilla «Punto de curva»): los tramos con puntos de curva pasan suaves por ellos, como en un perfil de torno o de mueble. Los botones «Todo curvo» y «Todo esquinas» cambian todos a la vez.</li>
+  <li><b>Spline</b>: una curva suave que pasa por todos los puntos (interpolación).</li>
+  <li><b>NURBS</b>: B-spline racional con puntos de control. El <b>grado</b> (3 por defecto) dice lo suave que es, y el <b>peso</b> de cada punto cuánto atrae a la curva: con un peso alto la curva se acerca mucho a ese punto. Con NURBS se dibujan arcos y círculos exactos.</li>
+  <li><b>Arco</b> por tres puntos y <b>círculo</b> por centro y radio (el radio también se puede escribir).</li>
+</ul>
+<div class="caja">La spline y la NURBS son las curvas de los programas de CAD (Rhino, Fusion, FreeCAD). Comparar las dos con los mismos puntos es una buena forma de entender la diferencia entre <i>interpolar</i> y <i>aproximar</i>.</div>
+
+<h2 id="curva3d">7. Curvas 3D y hélices</h2>
+<p>La <b>Curva 3D</b> es una spline, polilínea o NURBS con puntos en el espacio. Se usa como <b>trayectoria</b> de un barrido. En la vista, clic en un punto para elegirlo y arrastra las flechas del gizmo para moverlo; doble clic en la curva añade un punto entre dos; <kbd>Supr</kbd> lo borra. En Propiedades se pueden escribir las coordenadas y añadir puntos al final.</p>
+<p>El botón «Hacer una hélice…» pide el radio, el paso (altura por vuelta) y el número de vueltas, y rellena los puntos (ejemplo «Muelle»).</p>
+
+<h2 id="solidos">8. Sólidos: primitivas, extrusión, revolución, loft y barrido</h2>
+<table>
+  <tr><th>Operación</th><th>Qué hace</th><th>Opciones</th></tr>
+  <tr><td>▣ Primitiva</td><td>Caja, cilindro, esfera, cono (o tronco de cono) o toro</td><td>Medidas, punto de apoyo (centro de la base, centro o esquina), posición y giro. En edición se mueve con el gizmo (<kbd>G</kbd> mover, <kbd>R</kbd> girar).</td></tr>
+  <tr><td>⬆ Extrusión</td><td>Levanta las curvas cerradas de un boceto en la dirección de su normal</td><td>Distancia; sentido (normal, al revés o simétrica); <b>escala arriba</b> (menos de 100 % estrecha la pieza hacia arriba, como una pirámide truncada)</td></tr>
+  <tr><td>⟳ Revolución</td><td>Gira las curvas cerradas alrededor del eje u o v del boceto</td><td>Eje y ángulo (360° para una pieza completa). Dibuja medio perfil a un lado del eje.</td></tr>
+  <tr><td>⧉ Loft</td><td>Une con una piel suave la primera curva cerrada de cada boceto de la lista</td><td>Orden de los perfiles (▲▼), sólido con tapas o solo superficie, reglado (caras rectas)</td></tr>
+  <tr><td>↝ Barrido</td><td>Pasa un perfil (curva cerrada) a lo largo de una trayectoria</td><td>Trayectoria (curva 3D o curva de otro boceto), «llevar el perfil al inicio» (coloca el origen del boceto en el principio de la trayectoria, perpendicular), orientación</td></tr>
+  <tr><td>⤓ Importar</td><td>Trae un STEP (sólido exacto) o un STL (malla)</td><td>Posición, giro y escala. El archivo se guarda dentro del proyecto.</td></tr>
+</table>
+<p>Al usar un boceto en una operación, el boceto se oculta (como en los programas de CAD). Con ◉ se vuelve a ver.</p>
+
+<h2 id="resultado">9. Cuerpo nuevo, unir, restar o intersecar</h2>
+<p>Las operaciones que crean volumen tienen al final <b>Resultado</b>:</p>
+<ul>
+  <li><b>Cuerpo nuevo</b>: crea un cuerpo aparte, con su color.</li>
+  <li><b>Unir / Restar / Intersecar</b> con un cuerpo que ya existe: por ejemplo, una extrusión de círculos que <b>resta</b> hace agujeros en una placa (ejemplo «Pieza mecanizada»).</li>
+</ul>
+<p>La operación <b>⊕ Booleana</b> hace lo mismo con cuerpos que ya están hechos: un cuerpo y una o varias herramientas. Las herramientas desaparecen salvo que marques «Conservar las herramientas».</p>
+
+<h2 id="modificar">10. Modificar: redondeo, chaflán, vaciado, mover, matriz y simetría</h2>
+<h3>Redondeo y chaflán</h3>
+<p>Elige el cuerpo y el radio (o la distancia), pulsa <b>Elegir aristas</b> y pincha en la vista las aristas, que se ponen naranjas (otro clic las quita). «Todas las aristas» las redondea todas.</p>
+<figure><img src="img/aristas.jpg" alt="Eligiendo aristas para el redondeo"><figcaption>Las aristas elegidas salen en naranja</figcaption></figure>
+<div class="caja">Cada arista se guarda por <b>su punto medio</b>. Si después cambias el boceto o las medidas, el programa busca la arista más cercana a ese punto: así el redondeo sigue en su sitio aunque la pieza cambie un poco. Si una arista desaparece, lo avisa (!).</div>
+<h3>Vaciado</h3>
+<p>Deja el sólido hueco con paredes del <b>grosor</b> indicado, quitando las caras que elijas (por ejemplo la de arriba de un vaso). Pulsa «Elegir caras» y pincha las caras en la vista.</p>
+<h3>Mover / girar / escalar, matriz y simetría</h3>
+<ul>
+  <li><b>Mover / girar / escalar</b>: cambia la posición de un cuerpo o hace una copia. Con «Editar en la vista» se mueve con el gizmo.</li>
+  <li><b>Matriz</b>: repite un cuerpo en línea (con separación XYZ) o en círculo (número de piezas, ángulo, eje y centro) y lo une todo.</li>
+  <li><b>Simetría</b>: refleja un cuerpo respecto a YZ, XZ o XY y lo une con el original (o crea una copia reflejada).</li>
+</ul>
+<figure><img class="estrecha" src="img/mover.jpg" alt="Gizmo para mover una primitiva" style="max-width:520px"><figcaption>Gizmo: arrastra una flecha para mover en ese eje, o un cuadrado para moverlo en un plano</figcaption></figure>
+
+<h2 id="jaula">11. Mallas de subdivisión</h2>
+<p>Una <b>malla de subdivisión</b> parte de una <b>jaula</b> de pocos vértices (caja, esfera, cilindro, toro o plano, con las divisiones que quieras) y la suaviza con el método <b>Catmull-Clark</b>, el de Blender o 3ds Max. Moviendo unos pocos vértices de la jaula salen formas orgánicas muy limpias.</p>
+<ul>
+  <li>Clic en un vértice para elegirlo; <kbd>Mayús</kbd>+clic para elegir varios; <kbd>Ctrl</kbd>+<kbd>A</kbd> todos.</li>
+  <li>Arrastra las flechas del gizmo para moverlos, o escribe la posición en Propiedades. «Juntar» y «Separar» acercan o alejan los elegidos de su centro.</li>
+  <li>Con <b>simetría izquierda-derecha</b>, al mover un vértice se mueve su simétrico respecto al plano YZ (X = 0).</li>
+  <li><b>Suavizado (niveles)</b>: 0 = la jaula tal cual; cada nivel divide cada cara en cuatro (3 ya es muy suave).</li>
+</ul>
+<figure><img src="img/jaula.jpg" alt="Editando la jaula del ratón"><figcaption>La jaula (azul) y la superficie suave; el vértice elegido en naranja con el gizmo</figcaption></figure>
+<p>Los movimientos se guardan aparte de la jaula: si cambias las medidas de la jaula, los vértices conservan su desplazamiento. «Deshacer los movimientos de la jaula» la deja como al principio.</p>
+
+<h2 id="sdf">12. Formas implícitas (SDF)</h2>
+<p>Una <b>forma implícita</b> se construye con elementos simples (esfera, caja redondeada, cápsula entre dos puntos, toro y cilindro) que <b>suman</b>, <b>restan</b> o <b>intersecan</b>. Cada elemento tiene una <b>suavidad de la unión</b>: con 0 se ve la arista donde se juntan; con más milímetros se funden como plastilina.</p>
+<ul>
+  <li>Los botones ● ■ ⬭ ◎ ▮ añaden elementos. Elige uno de la lista (o pincha su punto en la vista) para cambiar sus medidas y moverlo con el gizmo.</li>
+  <li>La cápsula tiene dos extremos con su radio cada uno: sirve para patas, colas, picos, asas…</li>
+  <li><b>Tamaño de la malla</b>: más pequeño, más detalle, pero tarda más (1–2 mm va bien para piezas de 5–10 cm).</li>
+</ul>
+<figure><img src="img/sdf.jpg" alt="Editando el pájaro de formas implícitas"><figcaption>Ejemplo «Pájaro de plastilina»: la cabeza (elemento 2) elegida</figcaption></figure>
+
+<h2 id="deformar">13. Deformar y suavizar</h2>
+<ul>
+  <li><b>Deformar</b>: torcer (ángulo total a lo largo del eje), afilar (escala al final, en %), doblar (ángulo), ondular (amplitud y longitud de onda) o inflar. Antes de deformar, la malla se divide en triángulos del <b>tamaño de la malla</b> para que la deformación sea suave. El ejemplo «Lámpara» tuerce un loft 60°.</li>
+  <li><b>Suavizar malla</b>: redondea un cuerpo convirtiéndolo en una malla suave; las aristas más vivas que el ángulo indicado se mantienen.</li>
+</ul>
+
+<h2 id="exactos">14. Sólidos exactos y mallas</h2>
+<table>
+  <tr><th></th><th>Sólido exacto (B-rep)</th><th>Malla</th></tr>
+  <tr><td>Lo crean</td><td>Primitivas, extrusión, revolución, loft, barrido, importar STEP</td><td>Malla de subdivisión, forma implícita, deformar, suavizar, importar STL</td></tr>
+  <tr><td>Redondeo, chaflán, vaciado</td><td>Sí</td><td>No</td></tr>
+  <tr><td>Booleanas, mover, matriz, simetría</td><td>Sí</td><td>Sí</td></tr>
+  <tr><td>Exportar</td><td>STEP, STL, OBJ</td><td>STL, OBJ</td></tr>
+</table>
+<p>Si una booleana mezcla un sólido exacto con una malla, el resultado es una malla. Por eso conviene hacer primero las operaciones exactas (redondeos, vaciados) y después las orgánicas. En Propiedades, abajo, se ve de qué tipo es cada cuerpo, su tamaño y su volumen.</p>
+
+<h2 id="historial">15. Trabajar con el historial</h2>
+<figure><img class="estrecha" src="img/historial.jpg" alt="Historial con el final movido" style="max-width:300px"><figcaption>Final del historial movido: lo de debajo no se calcula</figcaption></figure>
+<ul>
+  <li><b>Elegir</b>: clic en una fila; Propiedades enseña sus opciones. Clic en un cuerpo de la vista elige su operación.</li>
+  <li><b>Editar en la vista</b>: doble clic, ✎, o el botón azul de Propiedades. Se termina con «✓ Terminar» o <kbd>Esc</kbd>.</li>
+  <li><b>Reordenar</b>: arrastra la fila, o ▲▼ en Propiedades. El programa no deja poner una operación antes de otra que ella usa.</li>
+  <li><b>Suprimir</b>: la desactiva sin borrarla, para ver cómo queda el modelo sin ella.</li>
+  <li><b>Final del historial</b> (⤓ en cada fila): las operaciones de debajo se quedan en gris y no se calculan. Lo que añadas entonces se inserta en ese punto. «Ir al final» lo devuelve abajo.</li>
+  <li><b>Borrar</b>: si otras operaciones la usan, pregunta si se borran también.</li>
+  <li><b>Errores</b>: si una operación no se puede calcular (un radio demasiado grande, un boceto sin curvas cerradas…), su fila lleva ⚠ y Propiedades dice por qué; el resto del modelo sigue.</li>
+  <li><b>Deshacer / rehacer</b>: <kbd>Ctrl</kbd>+<kbd>Z</kbd> y <kbd>Ctrl</kbd>+<kbd>Y</kbd>.</li>
+</ul>
+
+<h2 id="vista">16. La vista 3D</h2>
+<ul>
+  <li><b>Ratón</b>: botón izquierdo gira, botón derecho desplaza, rueda acerca (hacia donde apunta el cursor).</li>
+  <li><b>Cámaras</b>: ⛶ encuadrar todo (<kbd>F</kbd>), perspectiva, alzado, perfil y planta.</li>
+  <li><b>Modo</b>: sombreado, transparente (para ver el interior) o alambre.</li>
+  <li>Los sólidos exactos se dibujan con sus aristas; las mallas, lisas.</li>
+</ul>
+
+<h2 id="exportar">17. Exportar e importar</h2>
+<figure><img class="estrecha" src="img/exportar.jpg" alt="Menú Exportar" style="max-width:520px"></figure>
+<ul>
+  <li><b>STL</b>: todos los cuerpos visibles en un STL binario en mm, para la impresora 3D o el laminador.</li>
+  <li><b>OBJ</b>: para Blender y otros programas de render o animación (un objeto por cuerpo).</li>
+  <li><b>STEP</b>: solo los sólidos exactos, con sus caras exactas, para Fusion, FreeCAD, SolidWorks o el CAM de la CNC. Las mallas no van en el STEP.</li>
+  <li><b>Imagen</b>: la vista en PNG a alta resolución.</li>
+  <li><b>Importar STEP / STL</b> (grupo Sólidos): el archivo se guarda dentro del proyecto y se puede combinar con lo demás.</li>
+</ul>
+<p>Solo se exportan los cuerpos visibles: oculta con ◉ los que no quieras.</p>
+
+<h2 id="archivos">18. Guardar, abrir y ejemplos</h2>
+<p><b>💾 Guardar</b> descarga un <code>.mol3d.json</code> con todo el historial (bocetos, puntos, operaciones). <b>📂 Abrir</b> lo vuelve a cargar y recalcula el modelo. Además, cada cambio se guarda en el navegador: al abrir el programa se puede «seguir con lo último».</p>
+<table>
+  <tr><th>Ejemplo</th><th>Qué enseña</th></tr>
+  <tr><td>Jarrón torneado</td><td>Polilínea con puntos de curva, revolución y vaciado</td></tr>
+  <tr><td>Pieza mecanizada</td><td>Primitiva, extrusiones que restan (taladros y cajera) y redondeo de aristas elegidas</td></tr>
+  <tr><td>Lámpara (loft torcido)</td><td>Bocetos a distinta altura, loft y deformación</td></tr>
+  <tr><td>Muelle</td><td>Curva 3D en hélice y barrido</td></tr>
+  <tr><td>Ratón</td><td>Malla de subdivisión con simetría</td></tr>
+  <tr><td>Pájaro de plastilina</td><td>Forma implícita con uniones suaves y restas</td></tr>
+</table>
+
+<h2 id="teclas">19. Atajos de teclado</h2>
+<table>
+  <tr><th>Tecla</th><th>Qué hace</th></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Deshacer / rehacer</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Guardar el proyecto</td></tr>
+  <tr><td><kbd>Esc</kbd></td><td>Terminar la curva que se dibuja; si no, terminar la edición</td></tr>
+  <tr><td><kbd>Intro</kbd></td><td>Terminar la curva que se dibuja</td></tr>
+  <tr><td><kbd>Supr</kbd></td><td>Borrar el punto, la curva o el elemento elegido</td></tr>
+  <tr><td><kbd>V</kbd> <kbd>L</kbd> <kbd>S</kbd> <kbd>N</kbd> <kbd>A</kbd> <kbd>C</kbd> <kbd>R</kbd> <kbd>P</kbd></td><td>En el boceto: seleccionar, polilínea, spline, NURBS, arco, círculo, rectángulo, polígono</td></tr>
+  <tr><td><kbd>G</kbd> / <kbd>R</kbd></td><td>Con el gizmo de una primitiva o de mover: mover / girar</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>En la jaula: elegir todos los vértices</td></tr>
+  <tr><td><kbd>F</kbd></td><td>Encuadrar todo</td></tr>
+</table>
+
+<h2 id="clase">20. Ideas para clase</h2>
+<div class="caja taller">
+<ul>
+  <li><b>Interpolar o aproximar</b>: dibujar la misma silueta con spline y con NURBS, y cambiar el peso de un punto.</li>
+  <li><b>Pensar en operaciones</b>: dar una pieza acotada y pedir el historial más corto que la construye (boceto, extrusión, restas, redondeos). Luego cambiar una cota en el boceto y comprobar que todo se recalcula.</li>
+  <li><b>Del 3D a la CNC</b>: modelar una pieza con sólidos exactos, exportar el STEP y abrirlo en el programa de CAM.</li>
+  <li><b>Formas orgánicas</b>: modelar un tirador, un mango o una figura con la malla de subdivisión o con formas implícitas y exportar el STL para la impresora 3D.</li>
+  <li><b>Torno</b>: perfiles de patas, pomos o jarrones con revolución y puntos de curva.</li>
+</ul>
+</div>
+
+<h2 id="limites">21. Limitaciones de esta versión</h2>
+<ul>
+  <li>Los bocetos no tienen restricciones geométricas (paralelo, tangente, igual…) ni cotas que se arrastren: las medidas se dan con el imán o escribiendo las coordenadas de los puntos.</li>
+  <li>Los bocetos van en los planos XY, XZ y YZ (con desfase e inclinación), no sobre una cara de un sólido.</li>
+  <li>Redondeo, chaflán y vaciado solo funcionan en sólidos exactos. Las aristas y caras elegidas se reconocen por su posición: si la pieza cambia mucho, puede que haya que volver a elegirlas.</li>
+  <li>Las mallas no se pueden guardar en STEP, y una booleana entre un sólido exacto y una malla da una malla.</li>
+  <li>Los cálculos se hacen en el navegador: operaciones pesadas (vaciados de formas complejas, formas implícitas con malla muy fina) pueden tardar un segundo o más, y la interfaz espera mientras tanto.</li>
+</ul>
+
+<footer>Mol3D · Por Eloi A.A. · Manual con licencia CC BY-SA 4.0 · Programa EUPL-1.2 · Motores: OpenCascade (LGPL-2.1), Manifold (Apache-2.0), Three.js (MIT)</footer>
+
+</div></body>
+</html>
