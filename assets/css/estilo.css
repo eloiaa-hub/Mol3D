@@ -200,4 +200,7 @@ input.mal{border-color:var(--peligro)}
 .comprobacion li.ok{color:#2e7d4a;background:color-mix(in srgb,#2e9d5b 12%,transparent)}
 .comprobacion li.mal{color:var(--peligro);background:color-mix(in srgb,var(--peligro) 10%,transparent)}
 .msg.ok{background:color-mix(in srgb,#2e9d5b 15%,transparent);color:#2e7d4a;font-weight:600}
-.calculando{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:var(--barra);color:var(--barraTxt);padding:8px 18px;border-radius:8px;box-shadow:var(--sombra);z-index:95}
+.calculando{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:var(--barra);color:var(--barraTxt);padding:8px 18px;border-radius:8px;box-shadow:var(--sombra);z-index:95;display:flex;align-items:center;gap:12px}
+.calculando button{background:#c8463a;color:#fff;border:0;border-radius:6px;padding:4px 10px;font:inherit;font-size:13px;cursor:pointer}
+.calculando button:hover{background:#a8352b}
+.calculando .oculto,.calculando button.oculto{display:none}

@@ -5,11 +5,14 @@
    Motores: OpenCascade (sólidos exactos B-rep, compilación de replicad, LGPL-2.1) y Manifold (mallas, Apache-2.0).
    Unidades: milímetros. Ejes: Z hacia arriba (como en CNC y CAD).
    Este archivo se genera uniendo las partes de herramientas_desarrollo/src (01_base … 09_inicio). */
-(function () {
+/* ENTORNO: 'pagina' (la ventana del programa) o 'worker' (el cálculo en segundo plano, ver 02b_trabajador.js).
+   El worker ejecuta este mismo código (MOL3D_APP.toString()), sin ventana: solo usa el motor y las operaciones. */
+window.MOL3D_APP = function (ENTORNO) {
 'use strict';
-const $ = s => document.querySelector(s);
-const $$ = s => Array.from(document.querySelectorAll(s));
-const VERSION = '1.6';
+const HAY_DOM = typeof document !== 'undefined';
+const $ = s => HAY_DOM ? document.querySelector(s) : null;
+const $$ = s => HAY_DOM ? Array.from(document.querySelectorAll(s)) : [];
+const VERSION = '1.8';
 const T = window.THREE;
 
 /* ===================== UTILIDADES ===================== */
@@ -22,10 +25,10 @@ function fmt(v, d = 1) {
   if (!isFinite(v)) return '—';
   return Number(v).toLocaleString('es-ES', { minimumFractionDigits: 0, maximumFractionDigits: d });
 }
-function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function cssVar(n) { if (!HAY_DOM) return ''; return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
 let tAviso = 0;
 function aviso(msg, ms = 2800) {
-  const a = $('#aviso'); a.innerHTML = msg; a.classList.add('ver');
+  const a = $('#aviso'); if (!a) return; a.innerHTML = msg; a.classList.add('ver');
   clearTimeout(tAviso); tAviso = setTimeout(() => a.classList.remove('ver'), ms);
 }
 function lsGet(k, def) { try { const v = localStorage.getItem(k); return v == null ? def : v; } catch (e) { return def; } }
@@ -121,30 +124,46 @@ function cargarScript(src) {
     document.head.appendChild(s);
   });
 }
-async function iniciarMotores(progreso) {
+async function cargarFuentesMotores(progreso) {
   const v = '?v=' + VERSION;
   progreso('Cargando Manifold (mallas)…', 5);
-  if (!window.Mol3D_Manifold_Module) await cargarScript('assets/js/manifold-glue.js' + v);
+  if (!window.MOL3D_SRC_MANIFOLD) await cargarScript('assets/js/manifold-glue.js' + v);
   if (!window.MOL3D_MANIFOLD_WASM) await cargarScript('assets/js/manifold-wasm.js' + v);
+  progreso('Cargando OpenCascade (sólidos exactos, 10 MB)…', 25);
+  if (!window.MOL3D_SRC_OCC) await cargarScript('assets/js/occ-glue.js' + v);
+  if (!window.MOL3D_OCC_WASM) await cargarScript('assets/js/occ-wasm.js' + v);
+}
+// arranca los dos motores en este mismo hilo (la página sin worker, o dentro del worker)
+async function iniciarMotoresAqui(progreso) {
+  if (!window.Mol3D_Manifold_Module) window.MOL3D_SRC_MANIFOLD();
+  if (!window.Mol3D_OCC_Module) window.MOL3D_SRC_OCC();
+  progreso('Arrancando Manifold…', 40);
   const bm = await b64gzABytes(window.MOL3D_MANIFOLD_WASM);
   K.mf = await window.Mol3D_Manifold_Module({
     locateFile: () => 'manifold.wasm',
     instantiateWasm(imp, ok) { WebAssembly.instantiate(bm, imp).then(r => ok(r.instance, r.module)); return {}; },
   });
   K.mf.setup();
-  window.MOL3D_MANIFOLD_WASM = null;
-  progreso('Cargando OpenCascade (sólidos exactos, 10 MB)…', 25);
-  if (!window.Mol3D_OCC_Module) await cargarScript('assets/js/occ-glue.js' + v);
-  if (!window.MOL3D_OCC_WASM) await cargarScript('assets/js/occ-wasm.js' + v);
   progreso('Descomprimiendo OpenCascade…', 65);
   const bo = await b64gzABytes(window.MOL3D_OCC_WASM);
-  window.MOL3D_OCC_WASM = null;
   progreso('Arrancando OpenCascade…', 85);
   K.oc = await window.Mol3D_OCC_Module({
     print: () => {}, printErr: () => {},
     instantiateWasm(imp, ok) { WebAssembly.instantiate(bo, imp).then(r => ok(r.instance, r.module)); return {}; },
   });
+  window.MOL3D_OCC_WASM = window.MOL3D_MANIFOLD_WASM = null;
   progreso('Listo', 100);
+}
+/* En la página: primero se intenta el cálculo en segundo plano (worker); si el navegador no lo deja,
+   los motores se arrancan aquí, como en las versiones anteriores. Con «?motor=local» en la dirección se fuerza lo segundo. */
+async function iniciarMotores(progreso) {
+  await cargarFuentesMotores(progreso);
+  const forzarLocal = /[?&]motor=local\b/.test(location.search);
+  if (!forzarLocal && typeof Worker !== 'undefined') {
+    try { await arrancarTrabajador(progreso); return; }
+    catch (e) { console.warn('Mol3D: sin cálculo en segundo plano, se calcula en la página.', e); MOTOR.remoto = false; }
+  }
+  await iniciarMotoresAqui(progreso);
 }
 // mensaje legible de un error de OpenCascade (a veces lanza un número: puntero a la excepción C++)
 function textoError(e) {
@@ -153,6 +172,351 @@ function textoError(e) {
     return 'la geometría no es válida para esta operación (OpenCascade)';
   }
   return (e && e.message) || String(e);
+}
+
+/* ===================== CÁLCULO EN SEGUNDO PLANO (WORKER) =====================
+   OpenCascade y Manifold viven dentro de un worker: la ventana no se queda congelada mientras se recalcula
+   y una operación que tarda demasiado se puede parar (⏹ Parar). Los motores se cargan solo allí (no dos veces).
+   - El worker ejecuta este mismo programa (MOL3D_APP.toString()) con ENTORNO = 'worker' y su propia copia del documento.
+   - La página le manda el documento; él regenera (con su caché) y devuelve, de cada operación recalculada, su resultado
+     y su estado. Los sólidos exactos llegan como FormaRemota: un número y sus datos ya calculados (caja, malla de la vista,
+     aristas, caras, volumen…), que la página pide cuando los necesita.
+   - Lo que solo se puede hacer con el sólido (STEP, plano con vistas, secciones, cara a DXF) se pide con llamarMotor().
+   - Sin worker (navegador que no lo deja, o «?motor=local») todo funciona igual en la página: las mismas funciones
+     calculan los datos al momento con el sólido de verdad. */
+const MOTOR = { remoto: false, w: null, url: null, n: 0, esperas: new Map(), listo: null, invalidar: false, reiniciando: false };
+class FormaRemota { constructor(id) { this.id = id; } }
+const esRemota = s => s instanceof FormaRemota;
+
+/* ----- datos de una forma (se calculan donde está el motor) ----- */
+function datoForma(s, clave) {
+  switch (clave) {
+    case 'base': return { caja: cajaB(s), tol: [tolMalla(s, false), tolMalla(s, true)] };
+    case 'vista': {
+      const tol = tolMalla(s, false), m = mallaB(s, tol, 0.25);
+      let lineas = null;
+      try {
+        const oc = K.oc, d = oc.ReplicadEdgeMeshExtractor.extract(s, tol, 0.25);
+        const p = new Float32Array(oc.wasmMemory.buffer, d.getLinesPtr(), d.getLinesSize()).slice();
+        const gr = new Int32Array(oc.wasmMemory.buffer, d.getEdgeGroupsPtr(), d.getEdgeGroupsSize()).slice();
+        d.delete();
+        // cada grupo es una polilínea: se pasa a segmentos sueltos
+        const seg = [];
+        for (let i = 0; i + 2 < gr.length; i += 3) {
+          const a = gr[i], n = gr[i + 1];
+          for (let k = a; k < a + n - 1; k++) seg.push(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], p[k * 3 + 3], p[k * 3 + 4], p[k * 3 + 5]);
+        }
+        lineas = new Float32Array(seg);
+      } catch (e) { lineas = null; }
+      return { pos: m.pos, nor: m.nor, idx: m.idx, grupos: m.grupos, lineas };
+    }
+    case 'vol': return volumenB(s);
+    case 'aristas': {
+      const oc = K.oc;
+      return aristasB(s, cajaB(s).diag * 0.002).map(a => {
+        let info = 'Arista', centro = null;
+        try { info = infoArista(a.arista); } catch (e) { /* arista rara */ }
+        try { const ad = new oc.BRepAdaptor_Curve(a.arista); if (ad.GetType() === oc.GeomAbs_CurveType.GeomAbs_Circle) { const c = ad.Circle().Location(); centro = [c.X(), c.Y(), c.Z()]; } ad.delete(); } catch (e) { /* nada */ }
+        return { pts: a.pts, medio: a.medio, info, centro };
+      });
+    }
+    case 'caras':
+      return carasB(s).map(f => {
+        let ic = { txt: 'Cara', normal: null }, marco = null;
+        try { ic = infoCara(f.cara); } catch (e) { /* nada */ }
+        try { marco = marcoCara(f.cara); } catch (e) { /* nada */ }
+        return { centro: f.centro, info: ic.txt, normal: ic.normal, marco };
+      });
+    case 'fina': return mallaCuerpo({ tipo: 'brep', forma: s }, true);
+  }
+  throw new Error('dato desconocido: ' + clave);
+}
+const DATOS_AQUI = new WeakMap();
+// en la página: el dato de una forma (o undefined si aún no ha llegado del worker; entonces se pide y se repinta al llegar)
+function datosDe(s, clave) {
+  if (esRemota(s)) { if (s[clave] === undefined) pedirFalta(s, clave); return s[clave]; }
+  let d = DATOS_AQUI.get(s); if (!d) { d = {}; DATOS_AQUI.set(s, d); }
+  if (!(clave in d)) d[clave] = datoForma(s, clave);
+  return d[clave];
+}
+// aristas y caras listas para elegir y medir: { pts, medio, info, centro } y { centro, info, normal, marco }
+const listaAristas = s => datosDe(s, 'aristas') || [];
+const listaCaras = s => datosDe(s, 'caras') || [];
+
+/* ----- lo que solo se puede hacer con el sólido de verdad ----- */
+const FN_MOTOR = {
+  step: formas => exportarSTEPB(formas),
+  vistas: formas => vistasHLR(formas),
+  seccion: (base, desfase) => entidadesSeccion(base, desfase),
+  cara: (forma, i, fr, fl) => {
+    const f = carasB(forma)[i]; if (!f) throw new Error('la cara ya no existe');
+    return unicas(explorar(f.cara, 'TopAbs_EDGE')).map(e => entidadArista(K.oc.TopoDS.Edge(e), fr, fl));
+  },
+};
+function llamarMotor(fn, ...args) {
+  if (!MOTOR.remoto) { try { return Promise.resolve(FN_MOTOR[fn](...args)); } catch (e) { return Promise.reject(e); } }
+  const ref = a => esRemota(a) ? { __f: a.id } : Array.isArray(a) ? a.map(ref) : a;
+  return pedirAlMotor({ t: 'llamar', fn, args: args.map(ref) });
+}
+// asegura que han llegado unos datos de unas formas (antes de exportar, medir…)
+async function asegurarDatos(formas, claves) {
+  if (!MOTOR.remoto) return;
+  const falta = [];
+  formas.filter(esRemota).forEach(s => claves.forEach(k => { if (s[k] === undefined) falta.push([s.id, k]); }));
+  if (!falta.length) return;
+  const r = await pedirAlMotor({ t: 'datos', pares: falta });
+  recibirFormas(r);
+}
+const FALTA = { pares: new Map(), t: 0 };
+function pedirFalta(s, clave) {
+  if (!MOTOR.remoto || MOTOR.reiniciando) return;
+  const k = s.id + ':' + clave; if (FALTA.pares.has(k)) return;
+  FALTA.pares.set(k, [s.id, clave]);
+  clearTimeout(FALTA.t);
+  FALTA.t = setTimeout(async () => {
+    const pares = Array.from(FALTA.pares.values()).filter(([id, c]) => REG.formas.has(id) && REG.formas.get(id)[c] === undefined);
+    if (!pares.length) { FALTA.pares.clear(); return; }
+    try { recibirFormas(await pedirAlMotor({ t: 'datos', pares })); }
+    catch (e) { console.warn(e); }
+    FALTA.pares.clear();
+    construirEscena(); pintarPropiedades();
+  }, 0);
+}
+
+/* ===================== LA PÁGINA ===================== */
+const REG = { formas: new Map(), mallas: new Map() };
+function textoTrabajador() {
+  return 'self.window = self;\n(' + window.MOL3D_SRC_MANIFOLD.toString() + ')();\n(' + window.MOL3D_SRC_OCC.toString() + ')();\n(' +
+    window.MOL3D_APP.toString() + ')("worker");\n';
+}
+function pedirAlMotor(msg, transferir) {
+  return MOTOR.listo.then(() => new Promise((ok, mal) => {
+    const n = ++MOTOR.n; msg.n = n;
+    MOTOR.esperas.set(n, { ok, mal });
+    MOTOR.w.postMessage(msg, transferir || []);
+  }));
+}
+function arrancarTrabajador(progreso) {
+  if (!MOTOR.url) MOTOR.url = URL.createObjectURL(new Blob([textoTrabajador()], { type: 'text/javascript' }));
+  const w = new Worker(MOTOR.url);
+  MOTOR.w = w; MOTOR.remoto = true; MOTOR.n = 0;
+  let arrancado = false;
+  MOTOR.listo = new Promise((ok, mal) => {
+    // primero un saludo rápido (si el navegador no deja arrancar el worker, se nota en seguida) y luego, sin prisa, los motores
+    let tiempo = setTimeout(() => mal(new Error('el worker no arranca')), 10000);
+    w.onerror = e => { e.preventDefault && e.preventDefault(); if (!arrancado) { clearTimeout(tiempo); mal(new Error(e.message || 'no se puede crear el worker')); } else motorCaido('error del motor: ' + (e.message || '')); };
+    w.onmessage = e => {
+      const m = e.data;
+      if (m.t === 'hola') { clearTimeout(tiempo); tiempo = setTimeout(() => mal(new Error('el worker no responde')), 180000); return; }
+      if (m.t === 'progreso') { progreso && progreso(m.txt, m.pc); return; }
+      if (m.t === 'listo') { arrancado = true; clearTimeout(tiempo); ok(); return; }
+      if (m.t === 'fallo') { clearTimeout(tiempo); mal(new Error(m.txt)); return; }
+      if (m.t === 'resp') {
+        const es = MOTOR.esperas.get(m.n); if (!es) return;
+        MOTOR.esperas.delete(m.n);
+        if (m.ok) es.ok(m.r); else es.mal(new Error(m.err));
+      }
+    };
+  });
+  // los .wasm comprimidos se copian al worker (la página los guarda por si hay que volver a arrancarlo)
+  w.postMessage({ t: 'motores', occ: window.MOL3D_OCC_WASM, mf: window.MOL3D_MANIFOLD_WASM });
+  return MOTOR.listo.catch(e => { try { w.terminate(); } catch (x) { /* nada */ } MOTOR.w = null; throw e; });
+}
+function cancelarEsperas(motivo) {
+  MOTOR.esperas.forEach(es => { const e = new Error(motivo); e.parado = true; es.mal(e); });
+  MOTOR.esperas.clear();
+}
+// se para el cálculo: se tira el worker, se arranca otro y el modelo vuelve al paso anterior
+async function pararMotor(volverAtras = true, motivo = 'Cálculo parado') {
+  if (!MOTOR.remoto || MOTOR.reiniciando) return;
+  MOTOR.reiniciando = true;
+  try { MOTOR.w.terminate(); } catch (e) { /* nada */ }
+  cancelarEsperas('parado');
+  REG.formas.clear(); REG.mallas.clear();
+  CACHE.claves.length = 0; CACHE.estados.length = 0;
+  RG.enCurso = false; RG.pendiente = false; RG.cbs.clear();
+  verCalculando(true, '⏳ Reiniciando el motor…', false);
+  try { await arrancarTrabajador(null); }
+  catch (e) { MOTOR.reiniciando = false; verCalculando(false); aviso('No se puede volver a arrancar el motor: recarga la página. (' + esc(e.message) + ')', 8000); return; }
+  MOTOR.reiniciando = false;
+  verCalculando(false);
+  // se vuelve al último documento que se llegó a calcular; si el cambio estaba en el historial, queda para ↷ Rehacer
+  if (volverAtras && RG.bueno) {
+    if (HIST.pos > 0 && HIST.pila[HIST.pos] !== RG.bueno && HIST.pila[HIST.pos - 1] === RG.bueno) HIST.pos--;
+    D = JSON.parse(RG.bueno);
+  }
+  if (UI.edita && !opPorId(UI.edita)) salirEdicion(true);
+  aviso(motivo + (volverAtras ? ': el modelo ha vuelto al paso anterior (con ↷ Rehacer recuperas el cambio).' : '.'), 6000);
+  actualizarTodo(); pintarBotonesHist();
+}
+function motorCaido(txt) { console.error(txt); if (!MOTOR.reiniciando) pararMotor(false, 'El motor de cálculo se ha reiniciado'); }
+
+/* ----- regenerar en el worker ----- */
+const RG = { enCurso: false, pendiente: false, cbs: new Set(), tAviso: 0, bueno: null };
+function pedirRegen(cb) {
+  if (!MOTOR.remoto) { regenerar(); if (cb) cb(); return; }
+  if (cb) RG.cbs.add(cb);
+  if (RG.enCurso || MOTOR.reiniciando) { RG.pendiente = true; return; }
+  enviarRegen();
+}
+// promesa que se cumple cuando no queda nada por calcular (para las pruebas y para quien necesite el resultado)
+function esperarRegen() {
+  return new Promise(ok => { const mira = () => (RG.enCurso || RG.pendiente || MOTOR.reiniciando || FALTA.pares.size) ? setTimeout(mira, 20) : ok(); mira(); });
+}
+// ejecuta fn cuando el modelo esté calculado (en seguida si no hay worker)
+function alTerminar(fn) { if (!MOTOR.remoto) { fn(); return; } esperarRegen().then(fn); }
+function verCalculando(si, txt, parar = true) {
+  const c = $('#calculando'); if (!c) return;
+  if (!si) { c.classList.add('oculto'); return; }
+  const t = $('#calcTxt'); if (t) t.textContent = txt || '⏳ Calculando…';
+  const b = $('#calcParar'); if (b) b.classList.toggle('oculto', !parar);
+  c.classList.remove('oculto');
+}
+async function enviarRegen() {
+  RG.enCurso = true; RG.pendiente = false;
+  const cbs = Array.from(RG.cbs); RG.cbs.clear();
+  // lo que se resuelve en la página antes de mandar el documento: expresiones y restricciones del boceto
+  // (así el punto que se arrastra manda, y el worker no las vuelve a resolver)
+  resolverExpresiones();
+  const restrMal = {};
+  D.operaciones.slice(0, finActivo()).forEach(o => {
+    if (o.tipo !== 'boceto' || !o.restr || !o.restr.length || o.suprimida) return;
+    try {
+      const arr = ED.arrastre && ED.arrastre.tipo === 'boceto' && UI.edita === o.id ? ED.arrastre : null;
+      if (!resolverRestricciones(o, arr).ok) restrMal[o.id] = true;
+    } catch (e) { restrMal[o.id] = true; }
+  });
+  // estados que la página va a enseñar además del final: antes de la operación que se edita y antes y después de la elegida
+  const pedir = [];
+  if (UI.edita) pedir.push({ op: UI.edita, cuando: 'antes' });
+  if (UI.sel) pedir.push({ op: UI.sel, cuando: 'antes' }, { op: UI.sel, cuando: 'tras' });
+  const doc = { nombre: D.nombre, operaciones: D.operaciones, variables: D.variables, fin: D.fin };
+  const inval = MOTOR.invalidar; MOTOR.invalidar = false;
+  clearTimeout(RG.tAviso);
+  RG.tAviso = setTimeout(() => verCalculando(true), 300);
+  try {
+    const foto = JSON.stringify(D);
+    const r = await pedirAlMotor({ t: 'regen', doc, restrMal, inval, pedir });
+    aplicarRegen(r);
+    RG.bueno = foto;
+  } catch (e) {
+    if (e.parado) return;
+    console.error(e); aviso('Error al regenerar: ' + esc(textoError(e)));
+  } finally {
+    clearTimeout(RG.tAviso);
+    if (!MOTOR.reiniciando) { verCalculando(false); RG.enCurso = false; }
+  }
+  if (MOTOR.reiniciando) return;
+  cbs.forEach(f => { try { f(); } catch (e) { console.error(e); } });
+  if (RG.pendiente) enviarRegen();
+}
+function recibirFormas(r) {
+  (r.formas || []).forEach(p => {
+    let f = REG.formas.get(p.id);
+    if (!f) { f = new FormaRemota(p.id); REG.formas.set(p.id, f); }
+    Object.assign(f, p.datos);
+  });
+  (r.mallas || []).forEach(p => { REG.mallas.set(p.id, { pos: p.pos, idx: p.idx }); });
+}
+function deserEstado(e) {
+  const cuerpo = c => Object.assign({}, c, { forma: c.forma ? REG.formas.get(c.forma) : null, malla: c.malla ? REG.mallas.get(c.malla) : null });
+  return { cuerpos: new Map(e.cuerpos.map(([k, c]) => [k, cuerpo(c)])), datos: new Map(e.datos) };
+}
+function aplicarRegen(r) {
+  recibirFormas(r);
+  CACHE.claves.length = r.k; CACHE.estados.length = r.k;
+  r.estados.forEach((e, j) => { CACHE.estados[r.k + j] = deserEstado(e); });
+  Object.assign(CACHE.res, r.res);
+  (r.mut || []).forEach(m => { const o = opPorId(m.id); if (o && o.plano) o.plano.marco = m.marco; });
+  const ult = r.fin > 0 ? CACHE.estados[r.fin - 1] : null;
+  ESTADO = ult ? { cuerpos: new Map(ult.cuerpos), datos: new Map(ult.datos) } : { cuerpos: new Map(), datos: new Map() };
+  ESTADO.ms = r.ms; ESTADO.desde = r.k;
+  // se olvidan las formas y mallas que ya no salen en ningún estado (el worker hace lo mismo con las suyas)
+  const vivas = new Set(), vivasM = new Set();
+  CACHE.estados.forEach(e => e && e.cuerpos.forEach(c => { if (c.forma) vivas.add(c.forma.id); if (c.malla) vivasM.add(c.malla); }));
+  Array.from(REG.formas.keys()).forEach(id => { if (!vivas.has(id)) REG.formas.delete(id); });
+  REG.mallas.forEach((m, id) => { if (!vivasM.has(m)) REG.mallas.delete(id); });
+}
+
+/* ===================== EL WORKER ===================== */
+const WREG = { formas: new Map(), ids: new Map(), mallas: new Map(), idsM: new Map(), enviado: new Map(), n: 0 };
+let RESTR_MAL = null;   // en el worker: restricciones que la página no ha podido cumplir (las resuelve ella)
+function idForma(s) { let id = WREG.ids.get(s); if (!id) { id = ++WREG.n; WREG.ids.set(s, id); WREG.formas.set(id, s); } return id; }
+function iniciarTrabajador() {
+  const progreso = (txt, pc) => postMessage({ t: 'progreso', txt, pc });
+  postMessage({ t: 'hola' });
+  self.onmessage = async e => {
+    const m = e.data;
+    if (m.t === 'motores') {
+      window.MOL3D_OCC_WASM = m.occ; window.MOL3D_MANIFOLD_WASM = m.mf;
+      try { await iniciarMotoresAqui(progreso); D = documentoNuevo(); postMessage({ t: 'listo' }); }
+      catch (err) { postMessage({ t: 'fallo', txt: textoError(err) }); }
+      return;
+    }
+    try {
+      const tr = [];
+      let r;
+      if (m.t === 'regen') r = wRegen(m, tr);
+      else if (m.t === 'datos') r = wDatos(m.pares.map(([id, k]) => [WREG.formas.get(id), k]).filter(p => p[0]), tr);
+      else if (m.t === 'llamar') {
+        const deref = a => a && a.__f ? WREG.formas.get(a.__f) : Array.isArray(a) ? a.map(deref) : a;
+        r = FN_MOTOR[m.fn](...m.args.map(deref));
+      }
+      postMessage({ t: 'resp', n: m.n, ok: true, r }, tr);
+    } catch (err) {
+      console.warn(err);
+      postMessage({ t: 'resp', n: m.n, ok: false, err: textoError(err) });
+    }
+  };
+}
+// datos pedidos de unas formas (los que aún no se han mandado); los arrays grandes se pasan sin copiar
+function wDatos(pares, tr) {
+  const porId = new Map();
+  pares.forEach(([s, k]) => {
+    const id = idForma(s);
+    let env = WREG.enviado.get(id); if (!env) { env = new Set(); WREG.enviado.set(id, env); }
+    const claves = env.has('base') ? [] : ['base'];
+    if (!env.has(k)) claves.push(k);
+    claves.forEach(c => {
+      let d;
+      try { d = datoForma(s, c); } catch (e) { d = c === 'vol' ? NaN : null; console.warn(e); }
+      env.add(c);
+      const p = porId.get(id) || { id, datos: {} }; porId.set(id, p);
+      if (c === 'base') Object.assign(p.datos, d); else p.datos[c] = d;
+      if (d && (c === 'vista' || c === 'fina')) ['pos', 'nor', 'idx', 'lineas'].forEach(q => { if (d[q] && d[q].buffer) tr.push(d[q].buffer); });
+    });
+  });
+  return { formas: Array.from(porId.values()) };
+}
+function wRegen(m, tr) {
+  D = m.doc; RESTR_MAL = m.restrMal || {};
+  if (m.inval) invalidarCache();
+  regenerar();
+  const k = ESTADO.desde, fin = finActivo(), ops = D.operaciones;
+  const nuevasM = [];
+  const refM = ma => { let id = WREG.idsM.get(ma); if (!id) { id = ++WREG.n; WREG.idsM.set(ma, id); WREG.mallas.set(id, ma); nuevasM.push({ id, pos: ma.pos, idx: ma.idx }); } return id; };
+  const pares = [];
+  const serCuerpo = c => Object.assign({}, c, { forma: c.forma ? idForma(c.forma) : null, malla: c.malla ? refM(c.malla) : null });
+  const serDato = d => { const o = {}; for (const q in d) { const v = d[q]; if (!(v && typeof v === 'object' && v.$$)) o[q] = v; } return o; };
+  const serEstado = e => ({ cuerpos: Array.from(e.cuerpos, ([q, c]) => [q, serCuerpo(c)]), datos: Array.from(e.datos, ([q, d]) => [q, serDato(d)]) });
+  const estados = [];
+  for (let i = k; i < fin; i++) estados.push(serEstado(CACHE.estados[i]));
+  const res = {};
+  for (let i = k; i < fin; i++) res[ops[i].id] = CACHE.res[ops[i].id];
+  // vista y volumen de los cuerpos del estado final y de los que pide la página
+  const ver = e => e && e.cuerpos.forEach(c => { if (c.tipo === 'brep' && c.forma) pares.push([c.forma, 'vista'], [c.forma, 'vol']); });
+  ver(ESTADO);
+  (m.pedir || []).forEach(p => { const i = indiceOp(p.op); if (i < 0) return; ver(p.cuando === 'antes' ? (i > 0 ? CACHE.estados[i - 1] : null) : CACHE.estados[i]); });
+  // las formas nuevas llevan siempre su caja
+  estados.forEach(e => e.cuerpos.forEach(([, c]) => { if (c.forma) pares.push([WREG.formas.get(c.forma), 'base']); }));
+  const formas = wDatos(pares, tr).formas;
+  const mut = ops.slice(0, fin).filter(o => o.tipo === 'boceto' && o.plano && o.plano.base === 'CARA' && o.plano.marco).map(o => ({ id: o.id, marco: o.plano.marco }));
+  // se olvidan las formas que ya no salen en ningún estado
+  const vivas = new Set(), vivasM = new Set();
+  CACHE.estados.forEach(e => e && e.cuerpos.forEach(c => { if (c.forma) vivas.add(c.forma); if (c.malla) vivasM.add(c.malla); }));
+  WREG.formas.forEach((s, id) => { if (!vivas.has(s)) { WREG.formas.delete(id); WREG.ids.delete(s); WREG.enviado.delete(id); } });
+  WREG.mallas.forEach((ma, id) => { if (!vivasM.has(ma)) { WREG.mallas.delete(id); WREG.idsM.delete(ma); } });
+  return { k, fin, res, estados, ms: ESTADO.ms, formas, mallas: nuevasM, mut };
 }
 
 /* ===================== SÓLIDOS EXACTOS (B-rep, OpenCascade) ===================== */
@@ -453,9 +817,11 @@ function trsfDe(mover, rotar, escala, centro) {
 }
 function transformarB(s, trsf) { return new K.oc.BRepBuilderAPI_Transform(s, trsf, true, false).Shape(); }
 function volumenB(s) {
+  if (esRemota(s)) { const v = datosDe(s, 'vol'); return v === undefined || v === null ? NaN : v; }
   try { const g = new K.oc.GProp_GProps(); K.oc.BRepGProp.VolumeProperties(s, g, false, false, false); const v = g.Mass(); g.delete(); return Math.abs(v); } catch (e) { return NaN; }
 }
 function cajaB(s) {
+  if (esRemota(s)) return s.caja;
   const m = mallaB(s, 1, 0.5);
   return cajaPos(m.pos);
 }
@@ -466,6 +832,7 @@ function cajaPos(pos) {
 }
 // malla triangular de un sólido: posiciones, normales, índices y grupos por cara (para seleccionar caras)
 function mallaB(s, tol, angTol = 0.3) {
+  if (esRemota(s)) return datosDe(s, 'vista') || { pos: new Float32Array(0), nor: new Float32Array(0), idx: new Uint32Array(0), grupos: [] };   // la malla de la vista, ya calculada en el worker
   const oc = K.oc;
   const d = oc.ReplicadMeshExtractor.extract(s, tol, angTol, false);
   const buf = () => oc.wasmMemory.buffer;
@@ -479,12 +846,14 @@ function mallaB(s, tol, angTol = 0.3) {
   return { pos, nor, idx, grupos };
 }
 function tolMalla(s, fino) {
+  if (esRemota(s)) return s.tol[fino ? 1 : 0];
   const m = mallaB(s, 5, 0.6);
   const d = cajaPos(m.pos).diag;
   return clamp(d * (fino ? 0.0006 : 0.0018), 0.005, 2);
 }
 // aristas únicas del sólido, con su polilínea y su punto medio (para elegirlas y reconocerlas tras regenerar)
 function aristasB(s, flecha) {
+  if (esRemota(s)) return listaAristas(s);
   const oc = K.oc;
   return unicas(explorar(s, 'TopAbs_EDGE')).map(e => {
     const ed = oc.TopoDS.Edge(e);
@@ -496,6 +865,7 @@ function aristasB(s, flecha) {
   }).filter(a => a.pts.length >= 2);
 }
 function carasB(s) {
+  if (esRemota(s)) return listaCaras(s);
   const oc = K.oc;
   return explorar(s, 'TopAbs_FACE').map(f => {
     const cara = oc.TopoDS.Face(f);
@@ -600,6 +970,10 @@ function deManifold(man) {
 // malla de cualquier cuerpo (los sólidos exactos se triangulan con la tolerancia indicada)
 function mallaCuerpo(c, fino) {
   if (c.tipo === 'malla') return c.malla;
+  if (esRemota(c.forma)) {
+    if (fino) { const m = datosDe(c.forma, 'fina'); if (!m) throw new Error('la malla fina aún no ha llegado del motor'); return m; }
+    const v = datosDe(c.forma, 'vista'); return v ? soldar(v.pos, v.idx, c.forma.tol[0] * 0.01) : { pos: new Float32Array(0), idx: new Uint32Array(0) };
+  }
   const tol = tolMalla(c.forma, fino);
   const m = mallaB(c.forma, tol, fino ? 0.15 : 0.3);
   return soldar(m.pos, m.idx, tol * 0.01);
@@ -955,7 +1329,8 @@ const TIPOS = {
     evaluar(o, ctx) {
       const fr = resolverMarco(o, ctx), fl = ctx.flecha;
       let restrMal = false;
-      if (o.restr && o.restr.length) {
+      if (RESTR_MAL) { if (RESTR_MAL[o.id]) { restrMal = true; ctx.aviso('Las cotas y restricciones no se pueden cumplir todas a la vez'); } }   // en el worker: ya resueltas en la página
+      else if (o.restr && o.restr.length) {
         const arr = ED.arrastre && ED.arrastre.tipo === 'boceto' && UI.edita === o.id ? ED.arrastre : null;
         const rr = resolverRestricciones(o, arr);
         if (!rr.ok) { restrMal = true; ctx.aviso('Las cotas y restricciones no se pueden cumplir todas a la vez'); }
@@ -1579,7 +1954,7 @@ function regenerar(rapido) {
   ESTADO.desde = k;
   return ESTADO;
 }
-function invalidarCache() { CACHE.claves.length = 0; CACHE.estados.length = 0; }
+function invalidarCache() { CACHE.claves.length = 0; CACHE.estados.length = 0; if (ENTORNO === 'pagina') MOTOR.invalidar = true; }
 // estado justo antes de una operación (para listar los cuerpos y bocetos que puede usar)
 function estadoAntes(id) {
   const i = indiceOp(id);
@@ -1709,7 +2084,7 @@ function cargarDocumento(obj) {
 async function abrirProyecto() {
   const f = await abrirArchivo('.json,.mol3d');
   if (!f) return;
-  try { salirEdicion(true); cargarDocumento(JSON.parse(f.datos)); guardarPaso(); UI.sucio = false; actualizarTodo(); camara('encuadrar'); aviso('Abierto: ' + esc(f.nombre)); }
+  try { salirEdicion(true); cargarDocumento(JSON.parse(f.datos)); guardarPaso(); UI.sucio = false; actualizarTodo(); alTerminar(() => camara('encuadrar')); aviso('Abierto: ' + esc(f.nombre)); }
   catch (e) { aviso('No se puede abrir: ' + esc(e.message)); }
 }
 
@@ -1908,26 +2283,15 @@ function geometriaCuerpo(c) {
   let g = G.cacheGeo.get(clave);
   if (g) return g;
   if (c.tipo === 'brep') {
-    const tol = tolMalla(c.forma, false);
-    const m = mallaB(c.forma, tol, 0.25);
+    // malla y aristas de la vista: del worker (FormaRemota) o calculadas aquí
+    const m = esRemota(c.forma) ? datosDe(c.forma, 'vista') : datoForma(c.forma, 'vista');
+    if (!m) return null;   // aún no ha llegado: se pinta al llegar
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.BufferAttribute(m.pos, 3));
     geo.setAttribute('normal', new T.BufferAttribute(m.nor, 3));
     geo.setIndex(new T.BufferAttribute(m.idx, 1));
     let lin = null;
-    try {
-      const oc = K.oc, d = oc.ReplicadEdgeMeshExtractor.extract(c.forma, tol, 0.25);
-      const p = new Float32Array(oc.wasmMemory.buffer, d.getLinesPtr(), d.getLinesSize()).slice();
-      const gr = new Int32Array(oc.wasmMemory.buffer, d.getEdgeGroupsPtr(), d.getEdgeGroupsSize()).slice();
-      d.delete();
-      // cada grupo es una polilínea: se pasa a segmentos sueltos
-      const seg = [];
-      for (let i = 0; i + 2 < gr.length; i += 3) {
-        const a = gr[i], n = gr[i + 1];
-        for (let k = a; k < a + n - 1; k++) seg.push(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], p[k * 3 + 3], p[k * 3 + 4], p[k * 3 + 5]);
-      }
-      lin = new T.BufferGeometry(); lin.setAttribute('position', new T.Float32BufferAttribute(seg, 3));
-    } catch (e) { lin = null; }
+    if (m.lineas) { lin = new T.BufferGeometry(); lin.setAttribute('position', new T.BufferAttribute(m.lineas, 3)); }
     g = { geo, lin, grupos: m.grupos, tris: m.idx.length / 3 };
   } else {
     let geo = new T.BufferGeometry();
@@ -1958,6 +2322,7 @@ function construirEscena() {
     if (op && op.oculto) continue;
     let g;
     try { g = geometriaCuerpo(c); } catch (e) { console.warn(e); continue; }
+    if (!g) continue;
     const sel = UI.cuerpoSel === c.id;
     const m = new T.Mesh(g.geo, materialCuerpo(c.color, c.abierta, sel));
     m.userData = { cuerpo: c.id, propio: false };
@@ -2131,8 +2496,11 @@ function entrarEdicion(id) {
   UI.edita = id; UI.sel = id; UI.curva = -1; UI.punto = -1; UI.puntos = []; UI.elemento = -1; UI.restr = -1; ED.selRestr = [];
   UI.herramienta = tipoEdicion(o) === 'boceto' && !o.curvas.length ? 'polilinea' : 'sel';
   ED.dibujo = null; ED.aristasCache = null; ED.carasCache = null;
-  if (tipoEdicion(o) === 'boceto') camara('normal', marcoBoceto(o));
+  const res = CACHE.res[o.id];
+  if (tipoEdicion(o) === 'boceto' && res && res.guia) camara('normal', marcoBoceto(o));
   actualizarTodo();
+  // un boceto nuevo (o sobre una cara) aún no tiene su plano calculado: se mira cuando llega
+  if (tipoEdicion(o) === 'boceto' && !(res && res.guia)) alTerminar(() => { if (UI.edita === o.id) camara('normal', marcoBoceto(o)); });
 }
 function salirEdicion(sinPintar) {
   if (ED.dibujo) terminarDibujo();
@@ -2141,13 +2509,12 @@ function salirEdicion(sinPintar) {
   if (!sinPintar) { guardarPaso(); actualizarTodo(); }
 }
 // regeneración durante el arrastre: completa si es rápida; si no, solo se rehace la guía de la operación editada
+function pintarVivo() { construirEscena(); pintarEstado(); }
 function cambioVivo() {
   if (ED.vivoPend) return; ED.vivoPend = true;
   requestAnimationFrame(() => {
     ED.vivoPend = false;
-    regenerar();
-    construirEscena();
-    pintarEstado();
+    pedirRegen(pintarVivo);
   });
 }
 
@@ -2254,7 +2621,7 @@ function cuerpoEntrada(o) { const e = estadoAntes(o.id); return e.cuerpos.get(o.
 function edicionAristas(o) {
   const c = cuerpoEntrada(o);
   if (!c || c.tipo !== 'brep') { G.tc.detach(); return; }
-  if (!ED.aristasCache || ED.aristasCache.forma !== c.forma) {
+  if (!ED.aristasCache || ED.aristasCache.forma !== c.forma || !ED.aristasCache.lista.length) {
     const diag = cajaB(c.forma).diag;
     ED.aristasCache = { forma: c.forma, lista: aristasB(c.forma, diag * 0.002), diag, cj: cajaB(c.forma) };
   }
@@ -2266,7 +2633,7 @@ function edicionAristas(o) {
 function edicionCaras(o) {
   const c = cuerpoEntrada(o);
   if (!c || c.tipo !== 'brep') { G.tc.detach(); return; }
-  if (!ED.carasCache || ED.carasCache.forma !== c.forma) {
+  if (!ED.carasCache || ED.carasCache.forma !== c.forma || !ED.carasCache.caras.length || !ED.carasCache.m.idx.length) {
     const tol = tolMalla(c.forma, false), m = mallaB(c.forma, tol, 0.3), caras = carasB(c.forma);
     const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(m.pos, 3)); geo.setIndex(new T.BufferAttribute(m.idx, 1));
     const pick = new T.Mesh(geo, new T.MeshBasicMaterial({ visible: false, side: T.DoubleSide }));
@@ -3363,14 +3730,19 @@ function dialogoImportar2D(o) {
       nPts += pts.length;
       o.curvas.push({ tipo: 'polilinea', cerrada: t.cerrada, pts });
     });
-    cerrarDialogo(); guardarPaso(); actualizarTodo(); if (UI.edita === o.id) camara('normal', marcoBoceto(o));
+    cerrarDialogo(); guardarPaso(); actualizarTodo(); alTerminar(() => { if (UI.edita === o.id) camara('normal', marcoBoceto(o)); });
     aviso('Importados ' + trazos.length + ' contornos (' + nPts + ' puntos) de ' + esc(f.nombre) + (r.aviso ? ' · ' + esc(r.aviso) : ''), 5000);
   };
 }
 
 /* ===================== INTERFAZ ===================== */
 function actualizarTodo() {
+  // con worker el cálculo va aparte y se pinta al llegar; sin él, aquí mismo
+  if (MOTOR.remoto) { pedirRegen(pintarTodo); return; }
   try { regenerar(); } catch (e) { console.error(e); aviso('Error al regenerar: ' + esc(textoError(e))); }
+  pintarTodo();
+}
+function pintarTodo() {
   construirEscena();
   pintarVariables();
   pintarEjercicio();
@@ -3554,9 +3926,9 @@ function campoHTML(o, c) {
 function colorActual(o) { const c = ESTADO.cuerpos.get(o.id); return (c && c.color) || o.color || '#c9a27a'; }
 // si el modelo tarda en regenerarse, se enseña «Calculando…» antes de empezar (la ventana espera mientras tanto)
 function actualizarConAviso() {
-  if ((ESTADO.ms || 0) < 250) { actualizarTodo(); return; }
-  const c = $('#calculando'); c.classList.remove('oculto');
-  setTimeout(() => { try { actualizarTodo(); } finally { c.classList.add('oculto'); } }, 40);
+  if (MOTOR.remoto || (ESTADO.ms || 0) < 250) { actualizarTodo(); return; }
+  verCalculando(true, '⏳ Calculando…', false);
+  setTimeout(() => { try { actualizarTodo(); } finally { verCalculando(false); } }, 40);
 }
 function enlazarCampos(cont, o) {
   const cambio = () => { guardarPaso(); actualizarConAviso(); };
@@ -3764,7 +4136,7 @@ const ACCIONES = {
     const n = Math.max(8, Math.round(vueltas * 12)), pts = [];
     for (let i = 0; i <= n; i++) { const a = i / n * vueltas * Math.PI * 2; pts.push([r * Math.cos(a), r * Math.sin(a), i / n * vueltas * paso].map(v => +v.toFixed(3))); }
     o.pts = pts; o.curva = 'spline'; o.cerrada = false; UI.punto = -1;
-    guardarPaso(); actualizarTodo(); camara('encuadrar');
+    guardarPaso(); actualizarTodo(); alTerminar(() => camara('encuadrar'));
   },
   reiniciarJaula(o) { if ((!Object.keys(o.mov || {}).length && !(o.extrusiones || []).length) || confirm('¿Volver la jaula a su forma de partida (sin movimientos ni extrusiones)?')) { o.mov = {}; o.extrusiones = []; UI.puntos = []; UI.carasJ = []; guardarPaso(); actualizarTodo(); } },
   async importarArchivo(o) {
@@ -3776,7 +4148,7 @@ const ACCIONES = {
       else { o.formato = 'step'; o.datos = new TextDecoder().decode(new Uint8Array(f.datos)); }
       o.archivo = f.nombre;
       if (o.nombre.startsWith('Importar')) o.nombre = f.nombre.replace(/\.[^.]+$/, '');
-      guardarPaso(); actualizarTodo(); camara('encuadrar');
+      guardarPaso(); actualizarTodo(); alTerminar(() => camara('encuadrar'));
       if (o.datos.length > 3e6) aviso('El archivo es grande: el proyecto ocupará más al guardarlo');
     } catch (e) { aviso('No se puede leer: ' + esc(e.message)); }
   },
@@ -3813,18 +4185,20 @@ function pintarEstado() {
 
 /* ----- exportar ----- */
 function cuerposVisibles() { return Array.from(ESTADO.cuerpos.values()).filter(c => { const o = opPorId(c.id); return !(o && o.oculto); }); }
-function exportar(formato) {
+async function exportar(formato) {
+  await esperarRegen();
   const cs = cuerposVisibles();
   if (!cs.length) { aviso('No hay cuerpos visibles para exportar'); return; }
   const nom = nombreArchivo(D.nombre);
   try {
+    if (formato !== 'step') await asegurarDatos(cs.filter(c => c.tipo === 'brep').map(c => c.forma), ['fina']);
     if (formato === 'sc' || formato === 'scjson') {
       const n = exportarSolidcraft(formato === 'scjson');
       aviso('SolidCraft guardado (' + n + ' cuerpo' + (n === 1 ? '' : 's') + ' como malla; con STEP se conservan las caras exactas)', 4000);
     } else if (formato === 'step') {
       const b = cs.filter(c => c.tipo === 'brep');
       if (!b.length) { aviso('STEP solo guarda sólidos exactos; los cuerpos visibles son mallas (usa STL u OBJ)'); return; }
-      descargar(nom + '.step', exportarSTEPB(b.map(c => c.forma)), 'model/step');
+      descargar(nom + '.step', await llamarMotor('step', b.map(c => c.forma)), 'model/step');
       aviso('STEP guardado' + (b.length < cs.length ? ' (' + (cs.length - b.length) + ' malla(s) no van en el STEP)' : ''));
     } else {
       const ms = cs.map(c => Object.assign({ nombre: (opPorId(c.id) || {}).nombre || c.id }, mallaCuerpo(c, true)));
@@ -3892,7 +4266,7 @@ function datosParaMueblecad(o) {
   return { tipo: 'mol3d-boceto', nombre: o.nombre, plano: (PLANOS[o.plano.base] || PLANOS.XY).nombre, curvas, mc: vale ? o.mc.doc : null,
     aviso: o.mc && !vale ? 'El boceto se cambió en Mol3D: se abre con sus curvas (las cotas de la vez anterior no se conservan)' : null };
 }
-window.addEventListener('message', ev => {
+if (ENTORNO === 'pagina') window.addEventListener('message', ev => {
   const d = ev.data; if (!d || typeof d !== 'object' || !d.tipo) return;
   if (MCV.marco && ev.source === MCV.marco.contentWindow) {
     const o = opPorId(MCV.op);
@@ -3943,17 +4317,24 @@ function vistasHLR(formas) {
   }
   return r;
 }
-function planoEnMueblecad() {
+async function planoEnMueblecad() {
   const cs = cuerposVisibles(), b = cs.filter(c => c.tipo === 'brep');
   if (!b.length) { aviso('El plano se hace con sólidos exactos y no hay ninguno visible'); return; }
+  // la ventana se abre ya (el navegador solo deja abrirla justo al hacer clic); el plano se le manda al terminar las vistas
+  let abierta = false;
+  try { abierta = MCV.ventanaPlano && !MCV.ventanaPlano.closed; } catch (e) { abierta = false; }
+  if (!abierta) {
+    MCV.paquete = null;
+    MCV.ventanaPlano = window.open(MC_URL + '?desde=boceto', 'mol3d_mueblecad');
+    if (!MCV.ventanaPlano) { aviso('El navegador ha bloqueado la ventana: permite las ventanas emergentes para este archivo'); return; }
+  }
+  aviso('Calculando las vistas…', 8000);
   let vistas;
-  try { vistas = vistasHLR(b.map(c => c.forma)); }
-  catch (e) { aviso('No se han podido calcular las vistas: ' + esc(textoError(e))); return; }
+  try { await esperarRegen(); vistas = await llamarMotor('vistas', b.map(c => c.forma)); }
+  catch (e) { aviso('No se han podido calcular las vistas: ' + esc(textoError(e))); if (!abierta) try { MCV.ventanaPlano.close(); } catch (x) { /* nada */ } return; }
   MCV.paquete = { tipo: 'boceto-mueble', app: 'Mol3D', nombre: D.nombre, proyecto: 'mol3d-' + nombreArchivo(D.nombre), vistas, piezas: [], compras: [] };
-  try { if (MCV.ventanaPlano && !MCV.ventanaPlano.closed) { MCV.ventanaPlano.postMessage({ tipo: 'boceto-mueble-envio', paquete: MCV.paquete }, '*'); MCV.ventanaPlano.focus(); aviso('Plano reenviado a MUEBLECAD 2D'); return; } } catch (e) { /* se abre de nuevo */ }
-  MCV.ventanaPlano = window.open(MC_URL + '?desde=boceto', 'mol3d_mueblecad');
-  if (!MCV.ventanaPlano) { aviso('El navegador ha bloqueado la ventana: permite las ventanas emergentes para este archivo'); return; }
-  aviso('Abriendo el plano en MUEBLECAD 2D' + (b.length < cs.length ? ' (las mallas no salen en el plano)' : ''), 4000);
+  try { MCV.ventanaPlano.postMessage({ tipo: 'boceto-mueble-envio', paquete: MCV.paquete }, '*'); if (abierta) MCV.ventanaPlano.focus(); } catch (e) { /* aún cargando: lo pide ella al estar lista */ }
+  aviso((abierta ? 'Plano reenviado a MUEBLECAD 2D' : 'Abriendo el plano en MUEBLECAD 2D') + (b.length < cs.length ? ' (las mallas no salen en el plano)' : ''), 4000);
 }
 
 /* ----- 3. sección o cara a DXF ----- */
@@ -4026,11 +4407,12 @@ function dialogoSeccionDXF() {
     '<p class="nota" id="sInfo"></p><div class="col2"><button id="sProbar">Ver cuántas curvas</button><button id="sGuardar" class="primario">Guardar DXF</button></div>');
   const leer = () => ({ base: $('#sPlano').value, des: parseFloat($('#sDesfase').value) || 0 });
   $('#sPlano').value = lsGet('mol3d_secPlano', 'XY');
-  $('#sProbar').onclick = () => { const p = leer(); try { const r = entidadesSeccion(p.base, p.des); $('#sInfo').textContent = r.ents.length ? r.ents.length + ' curvas en la sección' : 'El plano no corta ningún cuerpo visible'; } catch (e) { $('#sInfo').textContent = 'Error: ' + textoError(e); } };
-  $('#sGuardar').onclick = () => {
+  $('#sProbar').onclick = async () => { const p = leer(); try { await esperarRegen(); const r = await llamarMotor('seccion', p.base, p.des); $('#sInfo').textContent = r.ents.length ? r.ents.length + ' curvas en la sección' : 'El plano no corta ningún cuerpo visible'; } catch (e) { $('#sInfo').textContent = 'Error: ' + textoError(e); } };
+  $('#sGuardar').onclick = async () => {
     const p = leer(); lsSet('mol3d_secPlano', p.base); lsSet('mol3d_secDes', p.des);
     try {
-      const r = entidadesSeccion(p.base, p.des);
+      await esperarRegen();
+      const r = await llamarMotor('seccion', p.base, p.des);
       if (!r.ents.length) { $('#sInfo').textContent = 'El plano no corta ningún cuerpo visible'; return; }
       descargar(nombreArchivo(D.nombre) + '_seccion_' + p.base + '_' + String(p.des).replace('.', ',') + '.dxf', escribirDXF(r.ents, 'CORTE'), 'application/dxf');
       cerrarDialogo(); aviso('DXF de la sección guardado (' + r.ents.length + ' curvas)');
@@ -4042,6 +4424,7 @@ function dialogoSeccionDXF() {
 function modoCaraDXF() {
   if (UI.edita) salirEdicion(true);
   UI.herramientaGlobal = 'caraDXF';
+  prepararCarasVisibles();
   $('#barraEdicion').classList.remove('oculto');
   $('#barraEdicion').innerHTML = '<span class="tit-ed">▭ Cara a DXF</span><span class="nota-ed">Pincha una cara plana de un sólido exacto</span><button id="edTerminar">✕ Cancelar</button>';
   $('#edTerminar').onclick = () => { UI.herramientaGlobal = null; $('#barraEdicion').classList.add('oculto'); };
@@ -4052,8 +4435,9 @@ function caraBajoRaton(ev) {
   const c = ESTADO.cuerpos.get(hit.object.userData.cuerpo); if (!c || c.tipo !== 'brep') return { malla: true };
   const g = G.cacheGeo.get(c.forma); if (!g || !g.grupos) return null;
   const t3 = hit.faceIndex * 3, gi = g.grupos.findIndex(q => t3 >= q.inicio && t3 < q.inicio + q.cuenta);
-  const f = carasB(c.forma)[gi]; if (!f) return null;
-  return { cuerpo: c, cara: f.cara, punto: [hit.point.x, hit.point.y, hit.point.z] };
+  const f = listaCaras(c.forma)[gi]; if (!f) return null;
+  // item: { centro, info, normal, marco } (calculado aquí o en el worker); indice: el número de la cara en el sólido
+  return { cuerpo: c, item: f, indice: gi, punto: [hit.point.x, hit.point.y, hit.point.z] };
 }
 function marcoCara(cara) {
   const oc = K.oc, s = new oc.BRepAdaptor_Surface(cara, true);
@@ -4065,14 +4449,17 @@ function marcoCara(cara) {
     return fr;
   } finally { s.delete(); }
 }
-function clicCaraDXF(ev) {
+async function clicCaraDXF(ev) {
   const r = caraBajoRaton(ev);
   if (!r) return;
   if (r.malla) { aviso('Las mallas no tienen caras planas exactas: usa «Sección a DXF»'); return; }
-  const fr = marcoCara(r.cara);
+  const fr = r.item.marco;
   if (!fr) { aviso('Esa cara no es plana'); return; }
   const fl = clamp(cajaB(r.cuerpo.forma).diag * 0.0008, 0.005, 0.2);
-  const ents = unicas(explorar(r.cara, 'TopAbs_EDGE')).map(e => entidadArista(K.oc.TopoDS.Edge(e), fr, fl));
+  let ents;
+  try { ents = await llamarMotor('cara', r.cuerpo.forma, r.indice, fr, fl); }
+  catch (e) { aviso('No se puede sacar la cara: ' + esc(textoError(e))); return; }
+  if (!ents.length) { aviso('La cara no tiene contorno'); return; }
   // se mueve al origen (esquina inferior izquierda en 0,0), como espera el Calcador
   const xs = [], ys = [];
   ents.forEach(e => { const ps = e.t === 'L' ? [e.a, e.b] : e.t === 'P' ? e.pts : [[e.c[0] - e.r, e.c[1] - e.r], [e.c[0] + e.r, e.c[1] + e.r]]; ps.forEach(p => { xs.push(p[0]); ys.push(p[1]); }); });
@@ -4092,6 +4479,12 @@ function modoMedir() {
   if (UI.edita) salirEdicion(true);
   UI.herramientaGlobal = 'medir'; MED.p = []; MED.info = null;
   pintarBarraMedir(); construirMedida();
+  prepararCarasVisibles(['aristas', 'caras']);
+}
+// con worker: se piden ya las aristas y caras de los sólidos visibles (para medir y elegir caras sin esperas)
+function prepararCarasVisibles(claves = ['caras']) {
+  if (!MOTOR.remoto) return;
+  esperarRegen().then(() => asegurarDatos(cuerposVisibles().filter(c => c.tipo === 'brep').map(c => c.forma), claves)).catch(e => console.warn(e));
 }
 function pintarBarraMedir(txt) {
   const b = $('#barraEdicion'); b.classList.remove('oculto');
@@ -4104,12 +4497,13 @@ function salirMedir() { UI.herramientaGlobal = null; MED.p = []; $('#barraEdicio
 function enganchesB(forma) {
   let r = MED.snaps.get(forma); if (r) return r;
   r = [];
-  const oc = K.oc, fl = cajaB(forma).diag * 0.002;
-  for (const a of aristasB(forma, fl)) {
+  const lista = listaAristas(forma);
+  for (const a of lista) {
+    if (!a.pts.length) continue;
     r.push({ p: a.pts[0], t: 'vértice' }, { p: a.pts[a.pts.length - 1], t: 'vértice' }, { p: a.medio, t: 'punto medio' });
-    try { const ad = new oc.BRepAdaptor_Curve(a.arista); if (ad.GetType() === oc.GeomAbs_CurveType.GeomAbs_Circle) { const c = ad.Circle().Location(); r.push({ p: [c.X(), c.Y(), c.Z()], t: 'centro' }); } ad.delete(); } catch (e) { /* nada */ }
+    if (a.centro) r.push({ p: a.centro, t: 'centro' });
   }
-  MED.snaps.set(forma, r);
+  if (lista.length) MED.snaps.set(forma, r);
   return r;
 }
 function infoArista(edge) {
@@ -4152,9 +4546,9 @@ function clicMedir(ev) {
     if (i >= 0) { p = en[i].p.slice(); tipo = en[i].t; }
     // ¿cerca de una arista? → su largo y radio; si no, la cara
     const m = posRaton(ev); let ar = null, dm = 7;
-    aristasB(c.forma, cajaB(c.forma).diag * 0.002).forEach(a => { const d = distPantallaPolilinea(m, a.pts).d; if (d < dm) { dm = d; ar = a; } });
-    if (ar) texto = infoArista(ar.arista);
-    else { const f = caraBajoRaton(ev); if (f && f.cara) { const ic = infoCara(f.cara); texto = ic.txt; normal = ic.normal; } }
+    listaAristas(c.forma).forEach(a => { const d = distPantallaPolilinea(m, a.pts).d; if (d < dm) { dm = d; ar = a; } });
+    if (ar) texto = ar.info;
+    else { const f = caraBajoRaton(ev); if (f && f.item) { texto = f.item.info; normal = f.item.normal; } }
   } else if (c) texto = 'Malla (punto de la superficie)';
   ponerPuntoMedida({ p, tipo, normal }, texto);
 }
@@ -4183,7 +4577,7 @@ function construirMedida() {
 }
 
 /* ----- vista en sección (plano de corte) ----- */
-const CORTE = { activo: false, eje: 'X', pos: 0, invertir: false, plano: new T.Plane(new T.Vector3(-1, 0, 0), 0) };
+const CORTE = { activo: false, eje: 'X', pos: 0, invertir: false, plano: T ? new T.Plane(new T.Vector3(-1, 0, 0), 0) : null };
 function planoCorte() {
   // por defecto se queda la mitad del lado positivo del eje (la cámara mira desde el negativo: se ve el interior)
   const s = CORTE.invertir ? -1 : 1, n = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, -1] }[CORTE.eje].map(v => v * s);
@@ -4230,6 +4624,7 @@ function reproducirHistorial() {
   const b = $('#barraEdicion'); b.classList.remove('oculto');
   pasoReproduccion();
 }
+function pintarPasoRepro() { construirEscena(); pintarHistorial(); pintarPropiedades(); }
 function pasoReproduccion() {
   if (!REPRO.activo) return;
   const total = D.fin == null && REPRO.finAnt == null ? D.operaciones.length : (REPRO.finAnt == null ? D.operaciones.length : REPRO.finAnt);
@@ -4237,7 +4632,7 @@ function pasoReproduccion() {
   D.fin = REPRO.i;
   const o = D.operaciones[REPRO.i - 1];
   UI.sel = o ? o.id : null;
-  regenerar(); construirEscena(); pintarHistorial(); pintarPropiedades();
+  pedirRegen(pintarPasoRepro);
   $('#barraEdicion').innerHTML = '<span class="tit-ed">▶ Paso ' + REPRO.i + ' de ' + total + '</span><span class="nota-ed">' + (o ? TIPOS[o.tipo].icono + ' ' + esc(o.nombre) + ' — ' + esc(TIPOS[o.tipo].nombre) : '') + '</span>' +
     '<label class="mini">Pausa <input type="range" id="rpVel" min="300" max="4000" step="100" value="' + REPRO.pausa + '"></label><button id="rpParar" class="primario">■ Parar</button>';
   $('#rpVel').oninput = e => { REPRO.pausa = +e.target.value; };
@@ -4259,6 +4654,7 @@ function modoBocetoCara(id) {
   if (UI.edita) salirEdicion(true);
   OP_CARA = id;
   UI.herramientaGlobal = 'bocetoCara';
+  prepararCarasVisibles();
   const b = $('#barraEdicion'); b.classList.remove('oculto');
   b.innerHTML = '<span class="tit-ed">▭ Boceto en cara</span><span class="nota-ed">Pincha una cara plana de un sólido exacto</span><button id="edTerminar">✕ Cancelar</button>';
   $('#edTerminar').onclick = () => { UI.herramientaGlobal = null; b.classList.add('oculto'); };
@@ -4267,9 +4663,8 @@ function clicBocetoCara(ev) {
   const r = caraBajoRaton(ev);
   if (!r) return;
   if (r.malla) { aviso('Las mallas no tienen caras planas exactas'); return; }
-  if (!marcoCara(r.cara)) { aviso('Esa cara no es plana: elige una cara plana'); return; }
-  const lista = carasB(r.cuerpo.forma), cj = cajaB(r.cuerpo.forma);
-  const f = lista.find(x => x.cara.IsSame(r.cara)) || { centro: r.punto };
+  if (!r.item.marco) { aviso('Esa cara no es plana: elige una cara plana'); return; }
+  const cj = cajaB(r.cuerpo.forma), f = r.item;
   const plano = { base: 'CARA', cuerpo: r.cuerpo.id, cara: guardarPto(f.centro, cj), desfase: 0, giro: 0 };
   UI.herramientaGlobal = null; $('#barraEdicion').classList.add('oculto');
   if (OP_CARA && opPorId(OP_CARA)) {
@@ -4491,11 +4886,13 @@ function dialogoCNC() {
     [['T', p.T], ['D', p.diam], ['P', p.pasoLat], ['Dir', p.dir], ['F', p.F], ['Fb', p.Fbajada], ['S', p.S], ['Zs', p.seguridad], ['Z0', p.cero], ['M', p.muestreo], ['Des', p.desbaste ? '1' : '0'], ['Tp', p.Tplana], ['Dp', p.diamPlana], ['Pz', p.pasadaZ], ['Pp', p.pasoLatPlana], ['Sm', p.sobremetal]].forEach(([k, v]) => lsSet('mol3d_cnc_' + k, v));
     return p;
   };
+  const preparar = async () => { await esperarRegen(); await asegurarDatos(cuerposVisibles().filter(c => c.tipo === 'brep' && !c.abierta).map(c => c.forma), ['fina']); };
   const calcular = () => { const t0 = performance.now(); const r = gcodeAcabado(leer()); $('#cInfo').textContent = (r.capas ? 'Desbaste: ' + r.capas + ' capas · acabado: ' : '') + r.lineas + ' pasadas · ' + r.bloques + ' bloques · rejilla ' + r.M.nx + ' × ' + r.M.ny + ' · ' + fmt(performance.now() - t0, 0) + ' ms'; return r; };
-  $('#cCalc').onclick = () => { try { calcular(); } catch (e) { $('#cInfo').textContent = 'Error: ' + textoError(e); } };
-  $('#cGuardar').onclick = () => { try { const r = calcular(); descargar(nombreArchivo(D.nombre) + (r.capas ? '_desbaste_acabado.nc' : '_acabado.nc'), r.texto, 'text/plain'); aviso('G-code guardado (' + r.bloques + ' bloques)'); } catch (e) { $('#cInfo').textContent = 'Error: ' + textoError(e); } };
-  $('#cPNG').onclick = () => {
+  $('#cCalc').onclick = async () => { try { await preparar(); calcular(); } catch (e) { $('#cInfo').textContent = 'Error: ' + textoError(e); } };
+  $('#cGuardar').onclick = async () => { try { await preparar(); const r = calcular(); descargar(nombreArchivo(D.nombre) + (r.capas ? '_desbaste_acabado.nc' : '_acabado.nc'), r.texto, 'text/plain'); aviso('G-code guardado (' + r.bloques + ' bloques)'); } catch (e) { $('#cInfo').textContent = 'Error: ' + textoError(e); } };
+  $('#cPNG').onclick = async () => {
     try {
+      await preparar();
       const p = leer(), mallas = cuerposVisibles().filter(c => !c.abierta).map(c => mallaCuerpo(c, true));
       const M = mapaAlturas(mallas, p.muestreo, 0);
       pngAlturas(M).toBlob(b => descargar(nombreArchivo(D.nombre) + '_alturas_' + String(p.muestreo).replace('.', ',') + 'mm.png', b), 'image/png');
@@ -4506,9 +4903,11 @@ function dialogoCNC() {
 }
 
 /* ===================== 3MF ===================== */
-function exportar3MF() {
+async function exportar3MF() {
+  await esperarRegen();
   const cs = cuerposVisibles().filter(c => !c.abierta);
   if (!cs.length) { aviso('No hay cuerpos cerrados visibles'); return; }
+  try { await asegurarDatos(cs.filter(c => c.tipo === 'brep').map(c => c.forma), ['fina']); } catch (e) { aviso('No se puede exportar: ' + esc(textoError(e))); return; }
   const xe = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const col = c => (/^#[0-9a-f]{6}$/i.test(c || '') ? c.toUpperCase() : '#C9A27A') + 'FF';
   let mats = '', objs = '', items = '';
@@ -4559,7 +4958,8 @@ function capturaModelo(ancho) {
   r.setPixelRatio(pr); G.tc.getHelper().visible = tcv; G.edicion.visible = vis[0]; ajustar3D();
   return cv.toDataURL('image/jpeg', 0.85);
 }
-function dialogoCrearEjercicio() {
+async function dialogoCrearEjercicio() {
+  await esperarRegen();
   const m = medidasModelo();
   if (!m.cuerpos) { aviso('Primero modela la pieza del ejercicio'); return; }
   const e = D.ejercicio || {};
@@ -4594,8 +4994,9 @@ function hojaEjercicio(ej) {
     '<p class="pie">Mol3D — Por Eloi A.A. · Abre el archivo del alumnado en Mol3D y pulsa «✓ Comprobar» cuando termines.</p><script>setTimeout(()=>print(),400)<\/script></body></html>');
   w.document.close();
 }
-function comprobarEjercicio() {
+async function comprobarEjercicio() {
   const ej = D.ejercicio; if (!ej) return;
+  await esperarRegen();
   const m = medidasModelo(), o = ej.objetivo, tol = ej.tol / 100;
   const cerca = (a, b) => Math.abs(a - b) <= Math.max(Math.abs(b) * tol, 0.05);
   const tamOk = [0, 1, 2].every(k => cerca(m.tam[k], o.tam[k]));
@@ -4789,7 +5190,7 @@ function cargarEjemplo(i) {
   salirEdicion(true);
   cargarDocumento({ nombre: e.nombre, operaciones: e.doc(), variables: clonar(e.variables || []) });
   guardarPaso(); UI.sucio = false;
-  actualizarTodo(); camara('encuadrar');
+  actualizarTodo(); alTerminar(() => camara('encuadrar'));
 }
 
 /* ===================== DIÁLOGOS ===================== */
@@ -4812,7 +5213,7 @@ function dialogoInicio(primera) {
     EJEMPLOS.map((e, i) => '<button class="tarjeta con-img" data-ej="' + i + '"><img class="mini" src="assets/miniaturas/ej_' + i + '.jpg" alt="" onerror="this.remove()"><b><span class="ic-mini">' + e.icono + '</span> ' + esc(e.nombre) + '</b><span>' + esc(e.txt) + '</span></button>').join('') + '</div>', true);
   m.querySelectorAll('[data-ej]').forEach(b => b.onclick = () => { cerrarDialogo(); cargarEjemplo(+b.dataset.ej); });
   const v = $('#iVacio'); if (v) v.onclick = () => cerrarDialogo();
-  const r = $('#iRecuperar'); if (r) r.onclick = () => { cerrarDialogo(); try { cargarDocumento(JSON.parse(auto)); guardarPaso(); actualizarTodo(); camara('encuadrar'); } catch (e) { aviso('No se ha podido recuperar'); } };
+  const r = $('#iRecuperar'); if (r) r.onclick = () => { cerrarDialogo(); try { cargarDocumento(JSON.parse(auto)); guardarPaso(); actualizarTodo(); alTerminar(() => camara('encuadrar')); } catch (e) { aviso('No se ha podido recuperar'); } };
 }
 
 /* ===================== INICIO ===================== */
@@ -4854,6 +5255,7 @@ function enlazarBarra() {
   $('#bMedir').onclick = () => UI.herramientaGlobal === 'medir' ? salirMedir() : modoMedir();
   $('#bCorte').onclick = () => alternarCorte();
   $('#bRepro').onclick = reproducirHistorial;
+  $('#calcParar').onclick = () => pararMotor(true);
   $('#bHerr').onclick = ev => menu(ev.currentTarget, menuHerramientas());
   $('#bTema').onclick = () => tema(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   $('#bAyuda').onclick = () => window.open('ayuda/manual.html', '_blank');
@@ -4887,6 +5289,8 @@ async function iniciar() {
   camara('iso');
   dialogoInicio(true);
 }
-window.Mol3D = { _dbg: { aristasB: (...a) => aristasB(...a), cajaB: (...a) => cajaB(...a), puntosArista: (...a) => puntosArista(...a), explorar: (...a) => explorar(...a), unicas: (...a) => unicas(...a), jaulaMovida: (...a) => jaulaMovida(...a), vistasHLR: (...a) => vistasHLR(...a), explorarA: s => explorar(s, 'TopAbs_EDGE'), leerSVG: t => leerSVG(t), leerDXF: t => leerDXF(t), cargarDocumento: x => { cargarDocumento(x); actualizarTodo(); } }, get D() { return D; }, get ESTADO() { return ESTADO; }, K, cargarEjemplo, regenerar, actualizarTodo, entrarEdicion, salirEdicion, nuevaOperacion, exportar, camara, UI, G, TIPOS, CACHE };
-document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', iniciar) : iniciar();
-})();
+if (ENTORNO === 'pagina') window.Mol3D = { esperar: () => esperarRegen(), MOTOR, pararMotor, _dbg: { aristasB: (...a) => aristasB(...a), cajaB: (...a) => cajaB(...a), puntosArista: (...a) => puntosArista(...a), explorar: (...a) => explorar(...a), unicas: (...a) => unicas(...a), jaulaMovida: (...a) => jaulaMovida(...a), vistasHLR: (...a) => vistasHLR(...a), explorarA: s => explorar(s, 'TopAbs_EDGE'), leerSVG: t => leerSVG(t), leerDXF: t => leerDXF(t), cargarDocumento: x => { cargarDocumento(x); actualizarTodo(); } }, get D() { return D; }, get ESTADO() { return ESTADO; }, K, cargarEjemplo, regenerar, actualizarTodo, entrarEdicion, salirEdicion, nuevaOperacion, exportar, camara, UI, G, TIPOS, CACHE };
+if (ENTORNO === 'worker') iniciarTrabajador();
+else document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', iniciar) : iniciar();
+};
+window.MOL3D_APP('pagina');

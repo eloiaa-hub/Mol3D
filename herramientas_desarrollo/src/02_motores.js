@@ -16,30 +16,46 @@ function cargarScript(src) {
     document.head.appendChild(s);
   });
 }
-async function iniciarMotores(progreso) {
+async function cargarFuentesMotores(progreso) {
   const v = '?v=' + VERSION;
   progreso('Cargando Manifold (mallas)…', 5);
-  if (!window.Mol3D_Manifold_Module) await cargarScript('assets/js/manifold-glue.js' + v);
+  if (!window.MOL3D_SRC_MANIFOLD) await cargarScript('assets/js/manifold-glue.js' + v);
   if (!window.MOL3D_MANIFOLD_WASM) await cargarScript('assets/js/manifold-wasm.js' + v);
+  progreso('Cargando OpenCascade (sólidos exactos, 10 MB)…', 25);
+  if (!window.MOL3D_SRC_OCC) await cargarScript('assets/js/occ-glue.js' + v);
+  if (!window.MOL3D_OCC_WASM) await cargarScript('assets/js/occ-wasm.js' + v);
+}
+// arranca los dos motores en este mismo hilo (la página sin worker, o dentro del worker)
+async function iniciarMotoresAqui(progreso) {
+  if (!window.Mol3D_Manifold_Module) window.MOL3D_SRC_MANIFOLD();
+  if (!window.Mol3D_OCC_Module) window.MOL3D_SRC_OCC();
+  progreso('Arrancando Manifold…', 40);
   const bm = await b64gzABytes(window.MOL3D_MANIFOLD_WASM);
   K.mf = await window.Mol3D_Manifold_Module({
     locateFile: () => 'manifold.wasm',
     instantiateWasm(imp, ok) { WebAssembly.instantiate(bm, imp).then(r => ok(r.instance, r.module)); return {}; },
   });
   K.mf.setup();
-  window.MOL3D_MANIFOLD_WASM = null;
-  progreso('Cargando OpenCascade (sólidos exactos, 10 MB)…', 25);
-  if (!window.Mol3D_OCC_Module) await cargarScript('assets/js/occ-glue.js' + v);
-  if (!window.MOL3D_OCC_WASM) await cargarScript('assets/js/occ-wasm.js' + v);
   progreso('Descomprimiendo OpenCascade…', 65);
   const bo = await b64gzABytes(window.MOL3D_OCC_WASM);
-  window.MOL3D_OCC_WASM = null;
   progreso('Arrancando OpenCascade…', 85);
   K.oc = await window.Mol3D_OCC_Module({
     print: () => {}, printErr: () => {},
     instantiateWasm(imp, ok) { WebAssembly.instantiate(bo, imp).then(r => ok(r.instance, r.module)); return {}; },
   });
+  window.MOL3D_OCC_WASM = window.MOL3D_MANIFOLD_WASM = null;
   progreso('Listo', 100);
+}
+/* En la página: primero se intenta el cálculo en segundo plano (worker); si el navegador no lo deja,
+   los motores se arrancan aquí, como en las versiones anteriores. Con «?motor=local» en la dirección se fuerza lo segundo. */
+async function iniciarMotores(progreso) {
+  await cargarFuentesMotores(progreso);
+  const forzarLocal = /[?&]motor=local\b/.test(location.search);
+  if (!forzarLocal && typeof Worker !== 'undefined') {
+    try { await arrancarTrabajador(progreso); return; }
+    catch (e) { console.warn('Mol3D: sin cálculo en segundo plano, se calcula en la página.', e); MOTOR.remoto = false; }
+  }
+  await iniciarMotoresAqui(progreso);
 }
 // mensaje legible de un error de OpenCascade (a veces lanza un número: puntero a la excepción C++)
 function textoError(e) {

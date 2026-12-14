@@ -32,7 +32,7 @@ function datosParaMueblecad(o) {
   return { tipo: 'mol3d-boceto', nombre: o.nombre, plano: (PLANOS[o.plano.base] || PLANOS.XY).nombre, curvas, mc: vale ? o.mc.doc : null,
     aviso: o.mc && !vale ? 'El boceto se cambió en Mol3D: se abre con sus curvas (las cotas de la vez anterior no se conservan)' : null };
 }
-window.addEventListener('message', ev => {
+if (ENTORNO === 'pagina') window.addEventListener('message', ev => {
   const d = ev.data; if (!d || typeof d !== 'object' || !d.tipo) return;
   if (MCV.marco && ev.source === MCV.marco.contentWindow) {
     const o = opPorId(MCV.op);
@@ -83,17 +83,24 @@ function vistasHLR(formas) {
   }
   return r;
 }
-function planoEnMueblecad() {
+async function planoEnMueblecad() {
   const cs = cuerposVisibles(), b = cs.filter(c => c.tipo === 'brep');
   if (!b.length) { aviso('El plano se hace con sólidos exactos y no hay ninguno visible'); return; }
+  // la ventana se abre ya (el navegador solo deja abrirla justo al hacer clic); el plano se le manda al terminar las vistas
+  let abierta = false;
+  try { abierta = MCV.ventanaPlano && !MCV.ventanaPlano.closed; } catch (e) { abierta = false; }
+  if (!abierta) {
+    MCV.paquete = null;
+    MCV.ventanaPlano = window.open(MC_URL + '?desde=boceto', 'mol3d_mueblecad');
+    if (!MCV.ventanaPlano) { aviso('El navegador ha bloqueado la ventana: permite las ventanas emergentes para este archivo'); return; }
+  }
+  aviso('Calculando las vistas…', 8000);
   let vistas;
-  try { vistas = vistasHLR(b.map(c => c.forma)); }
-  catch (e) { aviso('No se han podido calcular las vistas: ' + esc(textoError(e))); return; }
+  try { await esperarRegen(); vistas = await llamarMotor('vistas', b.map(c => c.forma)); }
+  catch (e) { aviso('No se han podido calcular las vistas: ' + esc(textoError(e))); if (!abierta) try { MCV.ventanaPlano.close(); } catch (x) { /* nada */ } return; }
   MCV.paquete = { tipo: 'boceto-mueble', app: 'Mol3D', nombre: D.nombre, proyecto: 'mol3d-' + nombreArchivo(D.nombre), vistas, piezas: [], compras: [] };
-  try { if (MCV.ventanaPlano && !MCV.ventanaPlano.closed) { MCV.ventanaPlano.postMessage({ tipo: 'boceto-mueble-envio', paquete: MCV.paquete }, '*'); MCV.ventanaPlano.focus(); aviso('Plano reenviado a MUEBLECAD 2D'); return; } } catch (e) { /* se abre de nuevo */ }
-  MCV.ventanaPlano = window.open(MC_URL + '?desde=boceto', 'mol3d_mueblecad');
-  if (!MCV.ventanaPlano) { aviso('El navegador ha bloqueado la ventana: permite las ventanas emergentes para este archivo'); return; }
-  aviso('Abriendo el plano en MUEBLECAD 2D' + (b.length < cs.length ? ' (las mallas no salen en el plano)' : ''), 4000);
+  try { MCV.ventanaPlano.postMessage({ tipo: 'boceto-mueble-envio', paquete: MCV.paquete }, '*'); if (abierta) MCV.ventanaPlano.focus(); } catch (e) { /* aún cargando: lo pide ella al estar lista */ }
+  aviso((abierta ? 'Plano reenviado a MUEBLECAD 2D' : 'Abriendo el plano en MUEBLECAD 2D') + (b.length < cs.length ? ' (las mallas no salen en el plano)' : ''), 4000);
 }
 
 /* ----- 3. sección o cara a DXF ----- */
@@ -166,11 +173,12 @@ function dialogoSeccionDXF() {
     '<p class="nota" id="sInfo"></p><div class="col2"><button id="sProbar">Ver cuántas curvas</button><button id="sGuardar" class="primario">Guardar DXF</button></div>');
   const leer = () => ({ base: $('#sPlano').value, des: parseFloat($('#sDesfase').value) || 0 });
   $('#sPlano').value = lsGet('mol3d_secPlano', 'XY');
-  $('#sProbar').onclick = () => { const p = leer(); try { const r = entidadesSeccion(p.base, p.des); $('#sInfo').textContent = r.ents.length ? r.ents.length + ' curvas en la sección' : 'El plano no corta ningún cuerpo visible'; } catch (e) { $('#sInfo').textContent = 'Error: ' + textoError(e); } };
-  $('#sGuardar').onclick = () => {
+  $('#sProbar').onclick = async () => { const p = leer(); try { await esperarRegen(); const r = await llamarMotor('seccion', p.base, p.des); $('#sInfo').textContent = r.ents.length ? r.ents.length + ' curvas en la sección' : 'El plano no corta ningún cuerpo visible'; } catch (e) { $('#sInfo').textContent = 'Error: ' + textoError(e); } };
+  $('#sGuardar').onclick = async () => {
     const p = leer(); lsSet('mol3d_secPlano', p.base); lsSet('mol3d_secDes', p.des);
     try {
-      const r = entidadesSeccion(p.base, p.des);
+      await esperarRegen();
+      const r = await llamarMotor('seccion', p.base, p.des);
       if (!r.ents.length) { $('#sInfo').textContent = 'El plano no corta ningún cuerpo visible'; return; }
       descargar(nombreArchivo(D.nombre) + '_seccion_' + p.base + '_' + String(p.des).replace('.', ',') + '.dxf', escribirDXF(r.ents, 'CORTE'), 'application/dxf');
       cerrarDialogo(); aviso('DXF de la sección guardado (' + r.ents.length + ' curvas)');
@@ -182,6 +190,7 @@ function dialogoSeccionDXF() {
 function modoCaraDXF() {
   if (UI.edita) salirEdicion(true);
   UI.herramientaGlobal = 'caraDXF';
+  prepararCarasVisibles();
   $('#barraEdicion').classList.remove('oculto');
   $('#barraEdicion').innerHTML = '<span class="tit-ed">▭ Cara a DXF</span><span class="nota-ed">Pincha una cara plana de un sólido exacto</span><button id="edTerminar">✕ Cancelar</button>';
   $('#edTerminar').onclick = () => { UI.herramientaGlobal = null; $('#barraEdicion').classList.add('oculto'); };
@@ -192,8 +201,9 @@ function caraBajoRaton(ev) {
   const c = ESTADO.cuerpos.get(hit.object.userData.cuerpo); if (!c || c.tipo !== 'brep') return { malla: true };
   const g = G.cacheGeo.get(c.forma); if (!g || !g.grupos) return null;
   const t3 = hit.faceIndex * 3, gi = g.grupos.findIndex(q => t3 >= q.inicio && t3 < q.inicio + q.cuenta);
-  const f = carasB(c.forma)[gi]; if (!f) return null;
-  return { cuerpo: c, cara: f.cara, punto: [hit.point.x, hit.point.y, hit.point.z] };
+  const f = listaCaras(c.forma)[gi]; if (!f) return null;
+  // item: { centro, info, normal, marco } (calculado aquí o en el worker); indice: el número de la cara en el sólido
+  return { cuerpo: c, item: f, indice: gi, punto: [hit.point.x, hit.point.y, hit.point.z] };
 }
 function marcoCara(cara) {
   const oc = K.oc, s = new oc.BRepAdaptor_Surface(cara, true);
@@ -205,14 +215,17 @@ function marcoCara(cara) {
     return fr;
   } finally { s.delete(); }
 }
-function clicCaraDXF(ev) {
+async function clicCaraDXF(ev) {
   const r = caraBajoRaton(ev);
   if (!r) return;
   if (r.malla) { aviso('Las mallas no tienen caras planas exactas: usa «Sección a DXF»'); return; }
-  const fr = marcoCara(r.cara);
+  const fr = r.item.marco;
   if (!fr) { aviso('Esa cara no es plana'); return; }
   const fl = clamp(cajaB(r.cuerpo.forma).diag * 0.0008, 0.005, 0.2);
-  const ents = unicas(explorar(r.cara, 'TopAbs_EDGE')).map(e => entidadArista(K.oc.TopoDS.Edge(e), fr, fl));
+  let ents;
+  try { ents = await llamarMotor('cara', r.cuerpo.forma, r.indice, fr, fl); }
+  catch (e) { aviso('No se puede sacar la cara: ' + esc(textoError(e))); return; }
+  if (!ents.length) { aviso('La cara no tiene contorno'); return; }
   // se mueve al origen (esquina inferior izquierda en 0,0), como espera el Calcador
   const xs = [], ys = [];
   ents.forEach(e => { const ps = e.t === 'L' ? [e.a, e.b] : e.t === 'P' ? e.pts : [[e.c[0] - e.r, e.c[1] - e.r], [e.c[0] + e.r, e.c[1] + e.r]]; ps.forEach(p => { xs.push(p[0]); ys.push(p[1]); }); });

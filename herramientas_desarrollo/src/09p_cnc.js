@@ -207,11 +207,13 @@ function dialogoCNC() {
     [['T', p.T], ['D', p.diam], ['P', p.pasoLat], ['Dir', p.dir], ['F', p.F], ['Fb', p.Fbajada], ['S', p.S], ['Zs', p.seguridad], ['Z0', p.cero], ['M', p.muestreo], ['Des', p.desbaste ? '1' : '0'], ['Tp', p.Tplana], ['Dp', p.diamPlana], ['Pz', p.pasadaZ], ['Pp', p.pasoLatPlana], ['Sm', p.sobremetal]].forEach(([k, v]) => lsSet('mol3d_cnc_' + k, v));
     return p;
   };
+  const preparar = async () => { await esperarRegen(); await asegurarDatos(cuerposVisibles().filter(c => c.tipo === 'brep' && !c.abierta).map(c => c.forma), ['fina']); };
   const calcular = () => { const t0 = performance.now(); const r = gcodeAcabado(leer()); $('#cInfo').textContent = (r.capas ? 'Desbaste: ' + r.capas + ' capas · acabado: ' : '') + r.lineas + ' pasadas · ' + r.bloques + ' bloques · rejilla ' + r.M.nx + ' × ' + r.M.ny + ' · ' + fmt(performance.now() - t0, 0) + ' ms'; return r; };
-  $('#cCalc').onclick = () => { try { calcular(); } catch (e) { $('#cInfo').textContent = 'Error: ' + textoError(e); } };
-  $('#cGuardar').onclick = () => { try { const r = calcular(); descargar(nombreArchivo(D.nombre) + (r.capas ? '_desbaste_acabado.nc' : '_acabado.nc'), r.texto, 'text/plain'); aviso('G-code guardado (' + r.bloques + ' bloques)'); } catch (e) { $('#cInfo').textContent = 'Error: ' + textoError(e); } };
-  $('#cPNG').onclick = () => {
+  $('#cCalc').onclick = async () => { try { await preparar(); calcular(); } catch (e) { $('#cInfo').textContent = 'Error: ' + textoError(e); } };
+  $('#cGuardar').onclick = async () => { try { await preparar(); const r = calcular(); descargar(nombreArchivo(D.nombre) + (r.capas ? '_desbaste_acabado.nc' : '_acabado.nc'), r.texto, 'text/plain'); aviso('G-code guardado (' + r.bloques + ' bloques)'); } catch (e) { $('#cInfo').textContent = 'Error: ' + textoError(e); } };
+  $('#cPNG').onclick = async () => {
     try {
+      await preparar();
       const p = leer(), mallas = cuerposVisibles().filter(c => !c.abierta).map(c => mallaCuerpo(c, true));
       const M = mapaAlturas(mallas, p.muestreo, 0);
       pngAlturas(M).toBlob(b => descargar(nombreArchivo(D.nombre) + '_alturas_' + String(p.muestreo).replace('.', ',') + 'mm.png', b), 'image/png');
@@ -222,9 +224,11 @@ function dialogoCNC() {
 }
 
 /* ===================== 3MF ===================== */
-function exportar3MF() {
+async function exportar3MF() {
+  await esperarRegen();
   const cs = cuerposVisibles().filter(c => !c.abierta);
   if (!cs.length) { aviso('No hay cuerpos cerrados visibles'); return; }
+  try { await asegurarDatos(cs.filter(c => c.tipo === 'brep').map(c => c.forma), ['fina']); } catch (e) { aviso('No se puede exportar: ' + esc(textoError(e))); return; }
   const xe = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const col = c => (/^#[0-9a-f]{6}$/i.test(c || '') ? c.toUpperCase() : '#C9A27A') + 'FF';
   let mats = '', objs = '', items = '';

@@ -1,4 +1,4 @@
-MOL3D — Por Eloi A.A.   (versión 1.7)
+MOL3D — Por Eloi A.A.   (versión 1.8)
 
 Modelador 3D con historial de operaciones: bocetos y curvas editables, sólidos exactos y formas orgánicas.
 

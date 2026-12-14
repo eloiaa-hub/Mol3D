@@ -23,7 +23,8 @@ function capturaModelo(ancho) {
   r.setPixelRatio(pr); G.tc.getHelper().visible = tcv; G.edicion.visible = vis[0]; ajustar3D();
   return cv.toDataURL('image/jpeg', 0.85);
 }
-function dialogoCrearEjercicio() {
+async function dialogoCrearEjercicio() {
+  await esperarRegen();
   const m = medidasModelo();
   if (!m.cuerpos) { aviso('Primero modela la pieza del ejercicio'); return; }
   const e = D.ejercicio || {};
@@ -58,8 +59,9 @@ function hojaEjercicio(ej) {
     '<p class="pie">Mol3D — Por Eloi A.A. · Abre el archivo del alumnado en Mol3D y pulsa «✓ Comprobar» cuando termines.</p><script>setTimeout(()=>print(),400)<\/script></body></html>');
   w.document.close();
 }
-function comprobarEjercicio() {
+async function comprobarEjercicio() {
   const ej = D.ejercicio; if (!ej) return;
+  await esperarRegen();
   const m = medidasModelo(), o = ej.objetivo, tol = ej.tol / 100;
   const cerca = (a, b) => Math.abs(a - b) <= Math.max(Math.abs(b) * tol, 0.05);
   const tamOk = [0, 1, 2].every(k => cerca(m.tam[k], o.tam[k]));

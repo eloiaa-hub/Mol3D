@@ -1,6 +1,6 @@
 # Mol3D — Por Eloi A.A.
 
-**Versión 1.7** · novedades en [NOVEDADES.md](NOVEDADES.md)
+**Versión 1.8** · novedades en [NOVEDADES.md](NOVEDADES.md)
 
 **Portada en línea:** <https://eloiaa-hub.github.io/Mol3D/>
 
@@ -27,6 +27,7 @@ Funciona en el navegador (Chrome, Edge o Firefox), sin instalar nada y **sin con
 - **Formas orgánicas**: **mallas de subdivisión** (Catmull-Clark) con jaula de vértices editable y simetría, **formas implícitas (SDF)** con esferas, cápsulas, cajas, toros y cilindros que se funden con uniones suaves, **deformadores** (torcer, afilar, doblar, ondular, inflar) y **suavizado** de mallas.
 - **MUEBLECAD 2D integrado**: editar los bocetos con sus herramientas y cotas, plano de alzado, planta y perfil con aristas ocultas, y sección o cara a DXF para la Suite CNC.
 - Sólidos exactos y mallas se pueden combinar en booleanas (con Manifold).
+- **Cálculo en segundo plano**: la ventana no se para mientras se recalcula y un cálculo largo se corta con **⏹ Parar**.
 - **Medir** distancias, radios, áreas y ángulos; **vista en sección**; **reproducir el historial** paso a paso.
 - **Suite CNC**: G-code ISO 3D con desbaste por capas (fresa plana) y acabado con fresa de bola, mapa de alturas; sección y cara a DXF.
 - **Ejercicios guiados** con comprobación automática (tamaño, volumen, operaciones) y hoja imprimible.

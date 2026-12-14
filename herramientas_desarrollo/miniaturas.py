@@ -32,7 +32,7 @@ async def main():
         b = await p.chromium.launch(executable_path=CHROME, args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         pg = await b.new_page(viewport={'width': 1500, 'height': 900})
         pg.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
-        await pg.goto((RAIZ / 'Mol3D.html').as_uri())
+        await pg.goto((RAIZ / 'Mol3D.html').as_uri() + '?motor=local')
         await pg.wait_for_function("document.getElementById('carga').classList.contains('oculto')", timeout=180000)
         await pg.evaluate("document.getElementById('modal') && document.getElementById('modal').remove()")
         await pg.add_style_tag(content='.barra-edicion,.ayuda-raton{display:none!important}')

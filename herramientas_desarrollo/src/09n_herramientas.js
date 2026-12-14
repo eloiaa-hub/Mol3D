@@ -7,6 +7,12 @@ function modoMedir() {
   if (UI.edita) salirEdicion(true);
   UI.herramientaGlobal = 'medir'; MED.p = []; MED.info = null;
   pintarBarraMedir(); construirMedida();
+  prepararCarasVisibles(['aristas', 'caras']);
+}
+// con worker: se piden ya las aristas y caras de los sólidos visibles (para medir y elegir caras sin esperas)
+function prepararCarasVisibles(claves = ['caras']) {
+  if (!MOTOR.remoto) return;
+  esperarRegen().then(() => asegurarDatos(cuerposVisibles().filter(c => c.tipo === 'brep').map(c => c.forma), claves)).catch(e => console.warn(e));
 }
 function pintarBarraMedir(txt) {
   const b = $('#barraEdicion'); b.classList.remove('oculto');
@@ -19,12 +25,13 @@ function salirMedir() { UI.herramientaGlobal = null; MED.p = []; $('#barraEdicio
 function enganchesB(forma) {
   let r = MED.snaps.get(forma); if (r) return r;
   r = [];
-  const oc = K.oc, fl = cajaB(forma).diag * 0.002;
-  for (const a of aristasB(forma, fl)) {
+  const lista = listaAristas(forma);
+  for (const a of lista) {
+    if (!a.pts.length) continue;
     r.push({ p: a.pts[0], t: 'vértice' }, { p: a.pts[a.pts.length - 1], t: 'vértice' }, { p: a.medio, t: 'punto medio' });
-    try { const ad = new oc.BRepAdaptor_Curve(a.arista); if (ad.GetType() === oc.GeomAbs_CurveType.GeomAbs_Circle) { const c = ad.Circle().Location(); r.push({ p: [c.X(), c.Y(), c.Z()], t: 'centro' }); } ad.delete(); } catch (e) { /* nada */ }
+    if (a.centro) r.push({ p: a.centro, t: 'centro' });
   }
-  MED.snaps.set(forma, r);
+  if (lista.length) MED.snaps.set(forma, r);
   return r;
 }
 function infoArista(edge) {
@@ -67,9 +74,9 @@ function clicMedir(ev) {
     if (i >= 0) { p = en[i].p.slice(); tipo = en[i].t; }
     // ¿cerca de una arista? → su largo y radio; si no, la cara
     const m = posRaton(ev); let ar = null, dm = 7;
-    aristasB(c.forma, cajaB(c.forma).diag * 0.002).forEach(a => { const d = distPantallaPolilinea(m, a.pts).d; if (d < dm) { dm = d; ar = a; } });
-    if (ar) texto = infoArista(ar.arista);
-    else { const f = caraBajoRaton(ev); if (f && f.cara) { const ic = infoCara(f.cara); texto = ic.txt; normal = ic.normal; } }
+    listaAristas(c.forma).forEach(a => { const d = distPantallaPolilinea(m, a.pts).d; if (d < dm) { dm = d; ar = a; } });
+    if (ar) texto = ar.info;
+    else { const f = caraBajoRaton(ev); if (f && f.item) { texto = f.item.info; normal = f.item.normal; } }
   } else if (c) texto = 'Malla (punto de la superficie)';
   ponerPuntoMedida({ p, tipo, normal }, texto);
 }
@@ -98,7 +105,7 @@ function construirMedida() {
 }
 
 /* ----- vista en sección (plano de corte) ----- */
-const CORTE = { activo: false, eje: 'X', pos: 0, invertir: false, plano: new T.Plane(new T.Vector3(-1, 0, 0), 0) };
+const CORTE = { activo: false, eje: 'X', pos: 0, invertir: false, plano: T ? new T.Plane(new T.Vector3(-1, 0, 0), 0) : null };
 function planoCorte() {
   // por defecto se queda la mitad del lado positivo del eje (la cámara mira desde el negativo: se ve el interior)
   const s = CORTE.invertir ? -1 : 1, n = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, -1] }[CORTE.eje].map(v => v * s);
@@ -145,6 +152,7 @@ function reproducirHistorial() {
   const b = $('#barraEdicion'); b.classList.remove('oculto');
   pasoReproduccion();
 }
+function pintarPasoRepro() { construirEscena(); pintarHistorial(); pintarPropiedades(); }
 function pasoReproduccion() {
   if (!REPRO.activo) return;
   const total = D.fin == null && REPRO.finAnt == null ? D.operaciones.length : (REPRO.finAnt == null ? D.operaciones.length : REPRO.finAnt);
@@ -152,7 +160,7 @@ function pasoReproduccion() {
   D.fin = REPRO.i;
   const o = D.operaciones[REPRO.i - 1];
   UI.sel = o ? o.id : null;
-  regenerar(); construirEscena(); pintarHistorial(); pintarPropiedades();
+  pedirRegen(pintarPasoRepro);
   $('#barraEdicion').innerHTML = '<span class="tit-ed">▶ Paso ' + REPRO.i + ' de ' + total + '</span><span class="nota-ed">' + (o ? TIPOS[o.tipo].icono + ' ' + esc(o.nombre) + ' — ' + esc(TIPOS[o.tipo].nombre) : '') + '</span>' +
     '<label class="mini">Pausa <input type="range" id="rpVel" min="300" max="4000" step="100" value="' + REPRO.pausa + '"></label><button id="rpParar" class="primario">■ Parar</button>';
   $('#rpVel').oninput = e => { REPRO.pausa = +e.target.value; };
@@ -174,6 +182,7 @@ function modoBocetoCara(id) {
   if (UI.edita) salirEdicion(true);
   OP_CARA = id;
   UI.herramientaGlobal = 'bocetoCara';
+  prepararCarasVisibles();
   const b = $('#barraEdicion'); b.classList.remove('oculto');
   b.innerHTML = '<span class="tit-ed">▭ Boceto en cara</span><span class="nota-ed">Pincha una cara plana de un sólido exacto</span><button id="edTerminar">✕ Cancelar</button>';
   $('#edTerminar').onclick = () => { UI.herramientaGlobal = null; b.classList.add('oculto'); };
@@ -182,9 +191,8 @@ function clicBocetoCara(ev) {
   const r = caraBajoRaton(ev);
   if (!r) return;
   if (r.malla) { aviso('Las mallas no tienen caras planas exactas'); return; }
-  if (!marcoCara(r.cara)) { aviso('Esa cara no es plana: elige una cara plana'); return; }
-  const lista = carasB(r.cuerpo.forma), cj = cajaB(r.cuerpo.forma);
-  const f = lista.find(x => x.cara.IsSame(r.cara)) || { centro: r.punto };
+  if (!r.item.marco) { aviso('Esa cara no es plana: elige una cara plana'); return; }
+  const cj = cajaB(r.cuerpo.forma), f = r.item;
   const plano = { base: 'CARA', cuerpo: r.cuerpo.id, cara: guardarPto(f.centro, cj), desfase: 0, giro: 0 };
   UI.herramientaGlobal = null; $('#barraEdicion').classList.add('oculto');
   if (OP_CARA && opPorId(OP_CARA)) {

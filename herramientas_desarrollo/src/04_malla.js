@@ -34,6 +34,10 @@ function deManifold(man) {
 // malla de cualquier cuerpo (los sólidos exactos se triangulan con la tolerancia indicada)
 function mallaCuerpo(c, fino) {
   if (c.tipo === 'malla') return c.malla;
+  if (esRemota(c.forma)) {
+    if (fino) { const m = datosDe(c.forma, 'fina'); if (!m) throw new Error('la malla fina aún no ha llegado del motor'); return m; }
+    const v = datosDe(c.forma, 'vista'); return v ? soldar(v.pos, v.idx, c.forma.tol[0] * 0.01) : { pos: new Float32Array(0), idx: new Uint32Array(0) };
+  }
   const tol = tolMalla(c.forma, fino);
   const m = mallaB(c.forma, tol, fino ? 0.15 : 0.3);
   return soldar(m.pos, m.idx, tol * 0.01);

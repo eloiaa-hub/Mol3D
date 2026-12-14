@@ -1,7 +1,12 @@
 
 /* ===================== INTERFAZ ===================== */
 function actualizarTodo() {
+  // con worker el cálculo va aparte y se pinta al llegar; sin él, aquí mismo
+  if (MOTOR.remoto) { pedirRegen(pintarTodo); return; }
   try { regenerar(); } catch (e) { console.error(e); aviso('Error al regenerar: ' + esc(textoError(e))); }
+  pintarTodo();
+}
+function pintarTodo() {
   construirEscena();
   pintarVariables();
   pintarEjercicio();
@@ -185,9 +190,9 @@ function campoHTML(o, c) {
 function colorActual(o) { const c = ESTADO.cuerpos.get(o.id); return (c && c.color) || o.color || '#c9a27a'; }
 // si el modelo tarda en regenerarse, se enseña «Calculando…» antes de empezar (la ventana espera mientras tanto)
 function actualizarConAviso() {
-  if ((ESTADO.ms || 0) < 250) { actualizarTodo(); return; }
-  const c = $('#calculando'); c.classList.remove('oculto');
-  setTimeout(() => { try { actualizarTodo(); } finally { c.classList.add('oculto'); } }, 40);
+  if (MOTOR.remoto || (ESTADO.ms || 0) < 250) { actualizarTodo(); return; }
+  verCalculando(true, '⏳ Calculando…', false);
+  setTimeout(() => { try { actualizarTodo(); } finally { verCalculando(false); } }, 40);
 }
 function enlazarCampos(cont, o) {
   const cambio = () => { guardarPaso(); actualizarConAviso(); };
@@ -395,7 +400,7 @@ const ACCIONES = {
     const n = Math.max(8, Math.round(vueltas * 12)), pts = [];
     for (let i = 0; i <= n; i++) { const a = i / n * vueltas * Math.PI * 2; pts.push([r * Math.cos(a), r * Math.sin(a), i / n * vueltas * paso].map(v => +v.toFixed(3))); }
     o.pts = pts; o.curva = 'spline'; o.cerrada = false; UI.punto = -1;
-    guardarPaso(); actualizarTodo(); camara('encuadrar');
+    guardarPaso(); actualizarTodo(); alTerminar(() => camara('encuadrar'));
   },
   reiniciarJaula(o) { if ((!Object.keys(o.mov || {}).length && !(o.extrusiones || []).length) || confirm('¿Volver la jaula a su forma de partida (sin movimientos ni extrusiones)?')) { o.mov = {}; o.extrusiones = []; UI.puntos = []; UI.carasJ = []; guardarPaso(); actualizarTodo(); } },
   async importarArchivo(o) {
@@ -407,7 +412,7 @@ const ACCIONES = {
       else { o.formato = 'step'; o.datos = new TextDecoder().decode(new Uint8Array(f.datos)); }
       o.archivo = f.nombre;
       if (o.nombre.startsWith('Importar')) o.nombre = f.nombre.replace(/\.[^.]+$/, '');
-      guardarPaso(); actualizarTodo(); camara('encuadrar');
+      guardarPaso(); actualizarTodo(); alTerminar(() => camara('encuadrar'));
       if (o.datos.length > 3e6) aviso('El archivo es grande: el proyecto ocupará más al guardarlo');
     } catch (e) { aviso('No se puede leer: ' + esc(e.message)); }
   },
@@ -444,18 +449,20 @@ function pintarEstado() {
 
 /* ----- exportar ----- */
 function cuerposVisibles() { return Array.from(ESTADO.cuerpos.values()).filter(c => { const o = opPorId(c.id); return !(o && o.oculto); }); }
-function exportar(formato) {
+async function exportar(formato) {
+  await esperarRegen();
   const cs = cuerposVisibles();
   if (!cs.length) { aviso('No hay cuerpos visibles para exportar'); return; }
   const nom = nombreArchivo(D.nombre);
   try {
+    if (formato !== 'step') await asegurarDatos(cs.filter(c => c.tipo === 'brep').map(c => c.forma), ['fina']);
     if (formato === 'sc' || formato === 'scjson') {
       const n = exportarSolidcraft(formato === 'scjson');
       aviso('SolidCraft guardado (' + n + ' cuerpo' + (n === 1 ? '' : 's') + ' como malla; con STEP se conservan las caras exactas)', 4000);
     } else if (formato === 'step') {
       const b = cs.filter(c => c.tipo === 'brep');
       if (!b.length) { aviso('STEP solo guarda sólidos exactos; los cuerpos visibles son mallas (usa STL u OBJ)'); return; }
-      descargar(nom + '.step', exportarSTEPB(b.map(c => c.forma)), 'model/step');
+      descargar(nom + '.step', await llamarMotor('step', b.map(c => c.forma)), 'model/step');
       aviso('STEP guardado' + (b.length < cs.length ? ' (' + (cs.length - b.length) + ' malla(s) no van en el STEP)' : ''));
     } else {
       const ms = cs.map(c => Object.assign({ nombre: (opPorId(c.id) || {}).nombre || c.id }, mallaCuerpo(c, true)));

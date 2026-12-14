@@ -320,7 +320,7 @@ function dialogoImportar2D(o) {
       nPts += pts.length;
       o.curvas.push({ tipo: 'polilinea', cerrada: t.cerrada, pts });
     });
-    cerrarDialogo(); guardarPaso(); actualizarTodo(); if (UI.edita === o.id) camara('normal', marcoBoceto(o));
+    cerrarDialogo(); guardarPaso(); actualizarTodo(); alTerminar(() => { if (UI.edita === o.id) camara('normal', marcoBoceto(o)); });
     aviso('Importados ' + trazos.length + ' contornos (' + nPts + ' puntos) de ' + esc(f.nombre) + (r.aviso ? ' · ' + esc(r.aviso) : ''), 5000);
   };
 }

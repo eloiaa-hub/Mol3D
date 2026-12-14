@@ -8,6 +8,7 @@ No hacen falta para usar el programa: solo para cambiarlo.
 | `construir.bat` / `construir.sh` | Une las partes en `../assets/js/app.js` (Windows / Linux o Mac) |
 | `package.json` + `entry_*.js` | Reconstruyen las librerías sin módulos: `npm install` y `npm run todo` (o `three`, `occ`, `manifold` por separado) |
 | `miniaturas.py` | Vuelve a generar `../assets/miniaturas` (ejemplos, primitivas y jaulas) abriendo el programa en Chrome con Playwright |
+| `envolver_glue.py` | Envuelve `occ-glue.js` y `manifold-glue.js` en una función (`window.MOL3D_SRC_OCC` / `MOL3D_SRC_MANIFOLD`) para poder pasar su texto al worker. Lo llaman `npm run occ` y `npm run manifold`; si los reconstruyes a mano, ejecútalo después |
 | `empaquetar_wasm.py` | Convierte un `.wasm` en un `.js` (gzip + base64) que se carga con `<script>`. Así el programa funciona con doble clic: con `file://` el navegador no deja leer archivos con `fetch()` |
 
 ## Librerías (en `assets/js`)
@@ -25,7 +26,8 @@ El `.wasm` de OpenCascade va en un archivo aparte, como pide la LGPL: se puede c
 | Parte | Contenido |
 |---|---|
 | `01_base.js` | Utilidades, vectores 3D, estado de la interfaz |
-| `02_motores.js` | Carga de OpenCascade y Manifold desde los `.js` comprimidos; mensajes de error de OpenCascade |
+| `02_motores.js` | Carga de OpenCascade y Manifold desde los `.js` comprimidos (en el worker o, si no se puede, en la página); mensajes de error de OpenCascade |
+| `02b_trabajador.js` | Cálculo en segundo plano: el worker, el protocolo con la página, `FormaRemota`, los datos de cada forma (`datoForma`), `llamarMotor` y ⏹ Parar |
 | `03_brep.js` | Planos de boceto (`marcoPlano`), curvas → aristas (polilínea con puntos de curva, spline, NURBS con pesos, arco, círculo), regiones con agujeros y cadenas de curvas abiertas, mallado, aristas y caras con su punto medio / centro (para reconocerlas tras regenerar), booleanas, transformaciones, STEP |
 | `04_malla.js` | Mallas con Manifold, subdivisión Catmull-Clark, jaulas (caja, esfera, cilindro, toro, plano) y simetría, formas implícitas (SDF con uniones suaves), deformadores, suavizado, STL y OBJ |
 | `05_operaciones.js` | Catálogo de operaciones (`TIPOS`): campos del panel y función `evaluar` de cada una |
@@ -43,12 +45,25 @@ El `.wasm` de OpenCascade va en un archivo aparte, como pide la LGPL: se puede c
 | `09y_solidcraft.js` | Exportar a SolidCraft (`.sc` con blobs SCMESH01 y JSON plano), el mismo formato que Made-rebanadas |
 | `09z_inicio.js` | Ejemplos, diálogos e inicio |
 
+## Cálculo en segundo plano (worker)
+
+Desde la versión 1.8, OpenCascade y Manifold se cargan **solo dentro de un worker** y la página no se congela al recalcular.
+
+- `app.js` es una función, `window.MOL3D_APP(ENTORNO)`. La página la ejecuta con `'pagina'`; el worker se crea desde un `Blob` con el texto de los dos motores (`MOL3D_SRC_*.toString()`) y de la misma función (`MOL3D_APP.toString()`), que arranca con `'worker'`. Así funciona con doble clic (`file://`), donde no se pueden leer archivos. Los `.wasm` comprimidos se le pasan como texto.
+- La página tiene el documento y la interfaz; en cada cambio manda el documento al worker (`pedirRegen`), que regenera con su caché y devuelve, de las operaciones recalculadas, el resultado (`CACHE.res`) y el estado (`CACHE.estados`). Los cuerpos exactos llegan como `FormaRemota` (un número y sus datos: `caja`, `tol`, `vista`, `vol`, y bajo pedido `aristas`, `caras`, `fina`). `cajaB`, `mallaB`, `aristasB`, `carasB`, `volumenB`, `mallaCuerpo` aceptan una `FormaRemota`.
+- Lo que solo se puede hacer con el sólido se pide con `llamarMotor(nombre, …)` (tabla `FN_MOTOR`: `step`, `vistas`, `seccion`, `cara`). Antes de exportar se asegura la malla fina con `asegurarDatos`.
+- Las expresiones y las restricciones del boceto se resuelven en la página antes de mandar el documento (el punto que se arrastra manda); el worker no las vuelve a resolver.
+- **⏹ Parar** tira el worker, arranca otro y vuelve al último documento calculado.
+- Si el navegador no deja crear el worker (o no saluda en 10 s), los motores se cargan en la página como antes. Con `Mol3D.html?motor=local` se fuerza este modo (útil para depurar).
+- Para pruebas: `await Mol3D.esperar()` se cumple cuando no queda nada por calcular.
+
 ## Cómo añadir una operación
 
 1. Añade una entrada a `TIPOS` en `05_operaciones.js` con `nombre`, `icono`, `grupo`, `ayuda`, `nuevo()` (valores por defecto), `campos` (lo que sale en el panel) y `evaluar(o, ctx)`.
 2. En `evaluar`, lee los cuerpos con `cuerpo(ctx, id)` y los bocetos con `datoBoceto(ctx, id)`; guarda el resultado con `aplicarResultado(ctx, o, { tipo: 'brep', forma })` o `{ tipo: 'malla', malla }`.
 3. Si referencia otras operaciones con un campo nuevo, añádelo en `refsDe` (para comprobar el orden del historial).
-4. `./construir.sh` y abre `Mol3D.html`.
+4. `evaluar` se ejecuta en el worker: no puede tocar la ventana (`document`, `$`, `aviso`); usa `ctx.aviso`. Lo que guarde en `ctx.datos` tiene que poder copiarse (los objetos de OpenCascade se quitan al mandarlo a la página).
+5. `./construir.sh` y abre `Mol3D.html`.
 
 ## MUEBLECAD 2D
 

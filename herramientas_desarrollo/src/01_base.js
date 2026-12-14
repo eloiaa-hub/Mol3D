@@ -5,11 +5,14 @@
    Motores: OpenCascade (sólidos exactos B-rep, compilación de replicad, LGPL-2.1) y Manifold (mallas, Apache-2.0).
    Unidades: milímetros. Ejes: Z hacia arriba (como en CNC y CAD).
    Este archivo se genera uniendo las partes de herramientas_desarrollo/src (01_base … 09_inicio). */
-(function () {
+/* ENTORNO: 'pagina' (la ventana del programa) o 'worker' (el cálculo en segundo plano, ver 02b_trabajador.js).
+   El worker ejecuta este mismo código (MOL3D_APP.toString()), sin ventana: solo usa el motor y las operaciones. */
+window.MOL3D_APP = function (ENTORNO) {
 'use strict';
-const $ = s => document.querySelector(s);
-const $$ = s => Array.from(document.querySelectorAll(s));
-const VERSION = '1.7';
+const HAY_DOM = typeof document !== 'undefined';
+const $ = s => HAY_DOM ? document.querySelector(s) : null;
+const $$ = s => HAY_DOM ? Array.from(document.querySelectorAll(s)) : [];
+const VERSION = '1.8';
 const T = window.THREE;
 
 /* ===================== UTILIDADES ===================== */
@@ -22,10 +25,10 @@ function fmt(v, d = 1) {
   if (!isFinite(v)) return '—';
   return Number(v).toLocaleString('es-ES', { minimumFractionDigits: 0, maximumFractionDigits: d });
 }
-function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function cssVar(n) { if (!HAY_DOM) return ''; return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
 let tAviso = 0;
 function aviso(msg, ms = 2800) {
-  const a = $('#aviso'); a.innerHTML = msg; a.classList.add('ver');
+  const a = $('#aviso'); if (!a) return; a.innerHTML = msg; a.classList.add('ver');
   clearTimeout(tAviso); tAviso = setTimeout(() => a.classList.remove('ver'), ms);
 }
 function lsGet(k, def) { try { const v = localStorage.getItem(k); return v == null ? def : v; } catch (e) { return def; } }

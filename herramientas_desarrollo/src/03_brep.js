@@ -297,9 +297,11 @@ function trsfDe(mover, rotar, escala, centro) {
 }
 function transformarB(s, trsf) { return new K.oc.BRepBuilderAPI_Transform(s, trsf, true, false).Shape(); }
 function volumenB(s) {
+  if (esRemota(s)) { const v = datosDe(s, 'vol'); return v === undefined || v === null ? NaN : v; }
   try { const g = new K.oc.GProp_GProps(); K.oc.BRepGProp.VolumeProperties(s, g, false, false, false); const v = g.Mass(); g.delete(); return Math.abs(v); } catch (e) { return NaN; }
 }
 function cajaB(s) {
+  if (esRemota(s)) return s.caja;
   const m = mallaB(s, 1, 0.5);
   return cajaPos(m.pos);
 }
@@ -310,6 +312,7 @@ function cajaPos(pos) {
 }
 // malla triangular de un sólido: posiciones, normales, índices y grupos por cara (para seleccionar caras)
 function mallaB(s, tol, angTol = 0.3) {
+  if (esRemota(s)) return datosDe(s, 'vista') || { pos: new Float32Array(0), nor: new Float32Array(0), idx: new Uint32Array(0), grupos: [] };   // la malla de la vista, ya calculada en el worker
   const oc = K.oc;
   const d = oc.ReplicadMeshExtractor.extract(s, tol, angTol, false);
   const buf = () => oc.wasmMemory.buffer;
@@ -323,12 +326,14 @@ function mallaB(s, tol, angTol = 0.3) {
   return { pos, nor, idx, grupos };
 }
 function tolMalla(s, fino) {
+  if (esRemota(s)) return s.tol[fino ? 1 : 0];
   const m = mallaB(s, 5, 0.6);
   const d = cajaPos(m.pos).diag;
   return clamp(d * (fino ? 0.0006 : 0.0018), 0.005, 2);
 }
 // aristas únicas del sólido, con su polilínea y su punto medio (para elegirlas y reconocerlas tras regenerar)
 function aristasB(s, flecha) {
+  if (esRemota(s)) return listaAristas(s);
   const oc = K.oc;
   return unicas(explorar(s, 'TopAbs_EDGE')).map(e => {
     const ed = oc.TopoDS.Edge(e);
@@ -340,6 +345,7 @@ function aristasB(s, flecha) {
   }).filter(a => a.pts.length >= 2);
 }
 function carasB(s) {
+  if (esRemota(s)) return listaCaras(s);
   const oc = K.oc;
   return explorar(s, 'TopAbs_FACE').map(f => {
     const cara = oc.TopoDS.Face(f);

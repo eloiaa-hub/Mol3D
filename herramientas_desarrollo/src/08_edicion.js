@@ -24,8 +24,11 @@ function entrarEdicion(id) {
   UI.edita = id; UI.sel = id; UI.curva = -1; UI.punto = -1; UI.puntos = []; UI.elemento = -1; UI.restr = -1; ED.selRestr = [];
   UI.herramienta = tipoEdicion(o) === 'boceto' && !o.curvas.length ? 'polilinea' : 'sel';
   ED.dibujo = null; ED.aristasCache = null; ED.carasCache = null;
-  if (tipoEdicion(o) === 'boceto') camara('normal', marcoBoceto(o));
+  const res = CACHE.res[o.id];
+  if (tipoEdicion(o) === 'boceto' && res && res.guia) camara('normal', marcoBoceto(o));
   actualizarTodo();
+  // un boceto nuevo (o sobre una cara) aún no tiene su plano calculado: se mira cuando llega
+  if (tipoEdicion(o) === 'boceto' && !(res && res.guia)) alTerminar(() => { if (UI.edita === o.id) camara('normal', marcoBoceto(o)); });
 }
 function salirEdicion(sinPintar) {
   if (ED.dibujo) terminarDibujo();
@@ -34,13 +37,12 @@ function salirEdicion(sinPintar) {
   if (!sinPintar) { guardarPaso(); actualizarTodo(); }
 }
 // regeneración durante el arrastre: completa si es rápida; si no, solo se rehace la guía de la operación editada
+function pintarVivo() { construirEscena(); pintarEstado(); }
 function cambioVivo() {
   if (ED.vivoPend) return; ED.vivoPend = true;
   requestAnimationFrame(() => {
     ED.vivoPend = false;
-    regenerar();
-    construirEscena();
-    pintarEstado();
+    pedirRegen(pintarVivo);
   });
 }
 
@@ -147,7 +149,7 @@ function cuerpoEntrada(o) { const e = estadoAntes(o.id); return e.cuerpos.get(o.
 function edicionAristas(o) {
   const c = cuerpoEntrada(o);
   if (!c || c.tipo !== 'brep') { G.tc.detach(); return; }
-  if (!ED.aristasCache || ED.aristasCache.forma !== c.forma) {
+  if (!ED.aristasCache || ED.aristasCache.forma !== c.forma || !ED.aristasCache.lista.length) {
     const diag = cajaB(c.forma).diag;
     ED.aristasCache = { forma: c.forma, lista: aristasB(c.forma, diag * 0.002), diag, cj: cajaB(c.forma) };
   }
@@ -159,7 +161,7 @@ function edicionAristas(o) {
 function edicionCaras(o) {
   const c = cuerpoEntrada(o);
   if (!c || c.tipo !== 'brep') { G.tc.detach(); return; }
-  if (!ED.carasCache || ED.carasCache.forma !== c.forma) {
+  if (!ED.carasCache || ED.carasCache.forma !== c.forma || !ED.carasCache.caras.length || !ED.carasCache.m.idx.length) {
     const tol = tolMalla(c.forma, false), m = mallaB(c.forma, tol, 0.3), caras = carasB(c.forma);
     const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(m.pos, 3)); geo.setIndex(new T.BufferAttribute(m.idx, 1));
     const pick = new T.Mesh(geo, new T.MeshBasicMaterial({ visible: false, side: T.DoubleSide }));

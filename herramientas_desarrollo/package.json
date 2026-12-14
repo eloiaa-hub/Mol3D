@@ -5,8 +5,8 @@
   "devDependencies": { "esbuild": "0.28.2", "three": "0.187.0", "replicad-opencascadejs": "1.2.1", "manifold-3d": "4.0.0" },
   "scripts": {
     "three": "esbuild entry_three.js --bundle --format=iife --minify --outfile=../assets/js/three-bundle.js",
-    "occ": "esbuild entry_occ.js --bundle --format=iife --minify --platform=browser --external:node:* --outfile=../assets/js/occ-glue.js && python3 empaquetar_wasm.py node_modules/replicad-opencascadejs/dist/replicad_single.wasm ../assets/js/occ-wasm.js MOL3D_OCC_WASM",
-    "manifold": "esbuild entry_manifold.js --bundle --format=iife --minify --platform=browser --external:node:* --external:module --outfile=../assets/js/manifold-glue.js && python3 empaquetar_wasm.py node_modules/manifold-3d/manifold.wasm ../assets/js/manifold-wasm.js MOL3D_MANIFOLD_WASM",
+    "occ": "esbuild entry_occ.js --bundle --format=iife --minify --platform=browser --external:node:* --outfile=../assets/js/occ-glue.js && python3 empaquetar_wasm.py node_modules/replicad-opencascadejs/dist/replicad_single.wasm ../assets/js/occ-wasm.js MOL3D_OCC_WASM && python3 envolver_glue.py",
+    "manifold": "esbuild entry_manifold.js --bundle --format=iife --minify --platform=browser --external:node:* --external:module --outfile=../assets/js/manifold-glue.js && python3 empaquetar_wasm.py node_modules/manifold-3d/manifold.wasm ../assets/js/manifold-wasm.js MOL3D_MANIFOLD_WASM && python3 envolver_glue.py",
     "todo": "npm run three && npm run occ && npm run manifold"
   }
 }

@@ -45,7 +45,7 @@ function regenerar(rapido) {
   ESTADO.desde = k;
   return ESTADO;
 }
-function invalidarCache() { CACHE.claves.length = 0; CACHE.estados.length = 0; }
+function invalidarCache() { CACHE.claves.length = 0; CACHE.estados.length = 0; if (ENTORNO === 'pagina') MOTOR.invalidar = true; }
 // estado justo antes de una operación (para listar los cuerpos y bocetos que puede usar)
 function estadoAntes(id) {
   const i = indiceOp(id);
@@ -175,6 +175,6 @@ function cargarDocumento(obj) {
 async function abrirProyecto() {
   const f = await abrirArchivo('.json,.mol3d');
   if (!f) return;
-  try { salirEdicion(true); cargarDocumento(JSON.parse(f.datos)); guardarPaso(); UI.sucio = false; actualizarTodo(); camara('encuadrar'); aviso('Abierto: ' + esc(f.nombre)); }
+  try { salirEdicion(true); cargarDocumento(JSON.parse(f.datos)); guardarPaso(); UI.sucio = false; actualizarTodo(); alTerminar(() => camara('encuadrar')); aviso('Abierto: ' + esc(f.nombre)); }
   catch (e) { aviso('No se puede abrir: ' + esc(e.message)); }
 }

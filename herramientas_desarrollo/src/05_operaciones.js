@@ -25,7 +25,8 @@ const TIPOS = {
     evaluar(o, ctx) {
       const fr = resolverMarco(o, ctx), fl = ctx.flecha;
       let restrMal = false;
-      if (o.restr && o.restr.length) {
+      if (RESTR_MAL) { if (RESTR_MAL[o.id]) { restrMal = true; ctx.aviso('Las cotas y restricciones no se pueden cumplir todas a la vez'); } }   // en el worker: ya resueltas en la página
+      else if (o.restr && o.restr.length) {
         const arr = ED.arrastre && ED.arrastre.tipo === 'boceto' && UI.edita === o.id ? ED.arrastre : null;
         const rr = resolverRestricciones(o, arr);
         if (!rr.ok) { restrMal = true; ctx.aviso('Las cotas y restricciones no se pueden cumplir todas a la vez'); }

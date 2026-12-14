@@ -1,5 +1,13 @@
 # Novedades de Mol3D
 
+## v1.8 — Cálculo en segundo plano
+
+- **La ventana ya no se queda parada mientras se calcula.** OpenCascade y Manifold trabajan aparte (en un *worker* del navegador): se puede girar la vista, mirar el historial o cambiar otra medida mientras el modelo se recalcula.
+- **⏹ Parar**: si un cálculo tarda, arriba sale «⏳ Calculando…» con el botón ⏹ Parar. Corta el cálculo y vuelve al modelo de antes del último cambio; con ↷ Rehacer se recupera el cambio.
+- Los motores se cargan **una sola vez** (solo en segundo plano): el programa no gasta más memoria que antes.
+- Si el navegador no deja trabajar en segundo plano, Mol3D calcula en la propia ventana, como hasta ahora.
+- El plano en MUEBLECAD, la sección y la cara a DXF, medir, el G-code y las exportaciones funcionan igual, pidiendo al motor lo que necesitan.
+
 ## v1.7 — Tangencia, importar DXF y SVG, desbaste por capas
 
 - **Restricción de tangencia** ⌒ en el boceto: pincha un tramo recto y después un círculo o un arco; la recta queda tocando la curva (la distancia del centro a la recta es igual al radio). La **cota de radio** sirve ahora también para los **arcos**.

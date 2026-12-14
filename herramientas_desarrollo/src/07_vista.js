@@ -87,26 +87,15 @@ function geometriaCuerpo(c) {
   let g = G.cacheGeo.get(clave);
   if (g) return g;
   if (c.tipo === 'brep') {
-    const tol = tolMalla(c.forma, false);
-    const m = mallaB(c.forma, tol, 0.25);
+    // malla y aristas de la vista: del worker (FormaRemota) o calculadas aquí
+    const m = esRemota(c.forma) ? datosDe(c.forma, 'vista') : datoForma(c.forma, 'vista');
+    if (!m) return null;   // aún no ha llegado: se pinta al llegar
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.BufferAttribute(m.pos, 3));
     geo.setAttribute('normal', new T.BufferAttribute(m.nor, 3));
     geo.setIndex(new T.BufferAttribute(m.idx, 1));
     let lin = null;
-    try {
-      const oc = K.oc, d = oc.ReplicadEdgeMeshExtractor.extract(c.forma, tol, 0.25);
-      const p = new Float32Array(oc.wasmMemory.buffer, d.getLinesPtr(), d.getLinesSize()).slice();
-      const gr = new Int32Array(oc.wasmMemory.buffer, d.getEdgeGroupsPtr(), d.getEdgeGroupsSize()).slice();
-      d.delete();
-      // cada grupo es una polilínea: se pasa a segmentos sueltos
-      const seg = [];
-      for (let i = 0; i + 2 < gr.length; i += 3) {
-        const a = gr[i], n = gr[i + 1];
-        for (let k = a; k < a + n - 1; k++) seg.push(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], p[k * 3 + 3], p[k * 3 + 4], p[k * 3 + 5]);
-      }
-      lin = new T.BufferGeometry(); lin.setAttribute('position', new T.Float32BufferAttribute(seg, 3));
-    } catch (e) { lin = null; }
+    if (m.lineas) { lin = new T.BufferGeometry(); lin.setAttribute('position', new T.BufferAttribute(m.lineas, 3)); }
     g = { geo, lin, grupos: m.grupos, tris: m.idx.length / 3 };
   } else {
     let geo = new T.BufferGeometry();
@@ -137,6 +126,7 @@ function construirEscena() {
     if (op && op.oculto) continue;
     let g;
     try { g = geometriaCuerpo(c); } catch (e) { console.warn(e); continue; }
+    if (!g) continue;
     const sel = UI.cuerpoSel === c.id;
     const m = new T.Mesh(g.geo, materialCuerpo(c.color, c.abierta, sel));
     m.userData = { cuerpo: c.id, propio: false };

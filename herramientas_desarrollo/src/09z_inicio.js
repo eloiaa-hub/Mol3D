@@ -76,7 +76,7 @@ function cargarEjemplo(i) {
   salirEdicion(true);
   cargarDocumento({ nombre: e.nombre, operaciones: e.doc(), variables: clonar(e.variables || []) });
   guardarPaso(); UI.sucio = false;
-  actualizarTodo(); camara('encuadrar');
+  actualizarTodo(); alTerminar(() => camara('encuadrar'));
 }
 
 /* ===================== DIÁLOGOS ===================== */
@@ -99,7 +99,7 @@ function dialogoInicio(primera) {
     EJEMPLOS.map((e, i) => '<button class="tarjeta con-img" data-ej="' + i + '"><img class="mini" src="assets/miniaturas/ej_' + i + '.jpg" alt="" onerror="this.remove()"><b><span class="ic-mini">' + e.icono + '</span> ' + esc(e.nombre) + '</b><span>' + esc(e.txt) + '</span></button>').join('') + '</div>', true);
   m.querySelectorAll('[data-ej]').forEach(b => b.onclick = () => { cerrarDialogo(); cargarEjemplo(+b.dataset.ej); });
   const v = $('#iVacio'); if (v) v.onclick = () => cerrarDialogo();
-  const r = $('#iRecuperar'); if (r) r.onclick = () => { cerrarDialogo(); try { cargarDocumento(JSON.parse(auto)); guardarPaso(); actualizarTodo(); camara('encuadrar'); } catch (e) { aviso('No se ha podido recuperar'); } };
+  const r = $('#iRecuperar'); if (r) r.onclick = () => { cerrarDialogo(); try { cargarDocumento(JSON.parse(auto)); guardarPaso(); actualizarTodo(); alTerminar(() => camara('encuadrar')); } catch (e) { aviso('No se ha podido recuperar'); } };
 }
 
 /* ===================== INICIO ===================== */
@@ -141,6 +141,7 @@ function enlazarBarra() {
   $('#bMedir').onclick = () => UI.herramientaGlobal === 'medir' ? salirMedir() : modoMedir();
   $('#bCorte').onclick = () => alternarCorte();
   $('#bRepro').onclick = reproducirHistorial;
+  $('#calcParar').onclick = () => pararMotor(true);
   $('#bHerr').onclick = ev => menu(ev.currentTarget, menuHerramientas());
   $('#bTema').onclick = () => tema(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   $('#bAyuda').onclick = () => window.open('ayuda/manual.html', '_blank');
@@ -174,6 +175,8 @@ async function iniciar() {
   camara('iso');
   dialogoInicio(true);
 }
-window.Mol3D = { _dbg: { aristasB: (...a) => aristasB(...a), cajaB: (...a) => cajaB(...a), puntosArista: (...a) => puntosArista(...a), explorar: (...a) => explorar(...a), unicas: (...a) => unicas(...a), jaulaMovida: (...a) => jaulaMovida(...a), vistasHLR: (...a) => vistasHLR(...a), explorarA: s => explorar(s, 'TopAbs_EDGE'), leerSVG: t => leerSVG(t), leerDXF: t => leerDXF(t), cargarDocumento: x => { cargarDocumento(x); actualizarTodo(); } }, get D() { return D; }, get ESTADO() { return ESTADO; }, K, cargarEjemplo, regenerar, actualizarTodo, entrarEdicion, salirEdicion, nuevaOperacion, exportar, camara, UI, G, TIPOS, CACHE };
-document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', iniciar) : iniciar();
-})();
+if (ENTORNO === 'pagina') window.Mol3D = { esperar: () => esperarRegen(), MOTOR, pararMotor, _dbg: { aristasB: (...a) => aristasB(...a), cajaB: (...a) => cajaB(...a), puntosArista: (...a) => puntosArista(...a), explorar: (...a) => explorar(...a), unicas: (...a) => unicas(...a), jaulaMovida: (...a) => jaulaMovida(...a), vistasHLR: (...a) => vistasHLR(...a), explorarA: s => explorar(s, 'TopAbs_EDGE'), leerSVG: t => leerSVG(t), leerDXF: t => leerDXF(t), cargarDocumento: x => { cargarDocumento(x); actualizarTodo(); } }, get D() { return D; }, get ESTADO() { return ESTADO; }, K, cargarEjemplo, regenerar, actualizarTodo, entrarEdicion, salirEdicion, nuevaOperacion, exportar, camara, UI, G, TIPOS, CACHE };
+if (ENTORNO === 'worker') iniciarTrabajador();
+else document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', iniciar) : iniciar();
+};
+window.MOL3D_APP('pagina');
