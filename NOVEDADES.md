@@ -1,5 +1,9 @@
 # Novedades de Mol3D
 
+## v1.8.1 — Reinicio automático del motor
+
+- La memoria de OpenCascade crece un poco con cada cálculo y no se devuelve. Ahora, cuando el motor pasa de **300 MB** y el programa lleva unos segundos sin usarse, Mol3D **arranca un motor nuevo y recalcula el mismo modelo** («⏳ Liberando memoria del motor…»). No se pierde nada ni se vuelve atrás, y nunca pasa mientras se trabaja. Pensado para ordenadores con poca memoria en sesiones largas.
+
 ## v1.8 — Cálculo en segundo plano
 
 - **La ventana ya no se queda parada mientras se calcula.** OpenCascade y Manifold trabajan aparte (en un *worker* del navegador): se puede girar la vista, mirar el historial o cambiar otra medida mientras el modelo se recalcula.

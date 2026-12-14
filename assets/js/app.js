@@ -12,7 +12,7 @@ window.MOL3D_APP = function (ENTORNO) {
 const HAY_DOM = typeof document !== 'undefined';
 const $ = s => HAY_DOM ? document.querySelector(s) : null;
 const $$ = s => HAY_DOM ? Array.from(document.querySelectorAll(s)) : [];
-const VERSION = '1.8';
+const VERSION = '1.8.1';
 const T = window.THREE;
 
 /* ===================== UTILIDADES ===================== */
@@ -184,7 +184,8 @@ function textoError(e) {
    - Lo que solo se puede hacer con el sólido (STEP, plano con vistas, secciones, cara a DXF) se pide con llamarMotor().
    - Sin worker (navegador que no lo deja, o «?motor=local») todo funciona igual en la página: las mismas funciones
      calculan los datos al momento con el sólido de verdad. */
-const MOTOR = { remoto: false, w: null, url: null, n: 0, esperas: new Map(), listo: null, invalidar: false, reiniciando: false };
+const MOTOR = { remoto: false, w: null, url: null, n: 0, esperas: new Map(), listo: null, invalidar: false, reiniciando: false, trasReinicio: null,
+  mem: 0, memBase: 0, limite: 0, reinicios: 0, ultimaAccion: Date.now() };
 class FormaRemota { constructor(id) { this.id = id; } }
 const esRemota = s => s instanceof FormaRemota;
 
@@ -244,10 +245,17 @@ const listaAristas = s => datosDe(s, 'aristas') || [];
 const listaCaras = s => datosDe(s, 'caras') || [];
 
 /* ----- lo que solo se puede hacer con el sólido de verdad ----- */
+function tamWasm(m) {
+  if (!m) return 0;
+  const mem = m.wasmMemory || m.HEAP8 || m.HEAPU8;
+  return mem ? (mem.buffer ? mem.buffer.byteLength : mem.byteLength) : 0;
+}
 const FN_MOTOR = {
   step: formas => exportarSTEPB(formas),
   vistas: formas => vistasHLR(formas),
   seccion: (base, desfase) => entidadesSeccion(base, desfase),
+  // memoria del motor (bytes): la de los dos .wasm y, si el navegador la da, la de JavaScript
+  memoria: () => ({ oc: tamWasm(K.oc), mf: tamWasm(K.mf), js: self.performance && performance.memory ? performance.memory.usedJSHeapSize : 0 }),
   cara: (forma, i, fr, fl) => {
     const f = carasB(forma)[i]; if (!f) throw new Error('la cara ya no existe');
     return unicas(explorar(f.cara, 'TopAbs_EDGE')).map(e => entidadArista(K.oc.TopoDS.Edge(e), fr, fl));
@@ -290,7 +298,8 @@ function textoTrabajador() {
     window.MOL3D_APP.toString() + ')("worker");\n';
 }
 function pedirAlMotor(msg, transferir) {
-  return MOTOR.listo.then(() => new Promise((ok, mal) => {
+  const antes = MOTOR.reiniciando && MOTOR.trasReinicio ? MOTOR.trasReinicio : Promise.resolve();
+  return antes.then(() => MOTOR.listo).then(() => new Promise((ok, mal) => {
     const n = ++MOTOR.n; msg.n = n;
     MOTOR.esperas.set(n, { ok, mal });
     MOTOR.w.postMessage(msg, transferir || []);
@@ -327,18 +336,23 @@ function cancelarEsperas(motivo) {
   MOTOR.esperas.clear();
 }
 // se para el cálculo: se tira el worker, se arranca otro y el modelo vuelve al paso anterior
-async function pararMotor(volverAtras = true, motivo = 'Cálculo parado') {
+function pararMotor(volverAtras = true, motivo = 'Cálculo parado') { return reiniciarMotor({ volverAtras, motivo, txt: '⏳ Reiniciando el motor…' }); }
+async function reiniciarMotor({ volverAtras = false, motivo = '', txt = '⏳ Reiniciando el motor…' } = {}) {
   if (!MOTOR.remoto || MOTOR.reiniciando) return;
   MOTOR.reiniciando = true;
+  let acabar; MOTOR.trasReinicio = new Promise(ok => { acabar = ok; });
   try { MOTOR.w.terminate(); } catch (e) { /* nada */ }
   cancelarEsperas('parado');
   REG.formas.clear(); REG.mallas.clear();
   CACHE.claves.length = 0; CACHE.estados.length = 0;
-  RG.enCurso = false; RG.pendiente = false; RG.cbs.clear();
-  verCalculando(true, '⏳ Reiniciando el motor…', false);
+  RG.enCurso = false; RG.pendiente = false;
+  if (volverAtras) RG.cbs.clear();
+  MOTOR.mem = 0; MOTOR.memBase = 0;
+  verCalculando(true, txt, false);
   try { await arrancarTrabajador(null); }
-  catch (e) { MOTOR.reiniciando = false; verCalculando(false); aviso('No se puede volver a arrancar el motor: recarga la página. (' + esc(e.message) + ')', 8000); return; }
-  MOTOR.reiniciando = false;
+  catch (e) { MOTOR.reiniciando = false; acabar(); verCalculando(false); aviso('No se puede volver a arrancar el motor: recarga la página. (' + esc(e.message) + ')', 8000); return; }
+  MOTOR.reiniciando = false; MOTOR.reinicios++; MOTOR.ultimaAccion = Date.now();
+  acabar();
   verCalculando(false);
   // se vuelve al último documento que se llegó a calcular; si el cambio estaba en el historial, queda para ↷ Rehacer
   if (volverAtras && RG.bueno) {
@@ -346,8 +360,28 @@ async function pararMotor(volverAtras = true, motivo = 'Cálculo parado') {
     D = JSON.parse(RG.bueno);
   }
   if (UI.edita && !opPorId(UI.edita)) salirEdicion(true);
-  aviso(motivo + (volverAtras ? ': el modelo ha vuelto al paso anterior (con ↷ Rehacer recuperas el cambio).' : '.'), 6000);
+  if (motivo) aviso(motivo + (volverAtras ? ': el modelo ha vuelto al paso anterior (con ↷ Rehacer recuperas el cambio).' : '.'), 6000);
   actualizarTodo(); pintarBotonesHist();
+}
+/* Reinicio automático para liberar memoria: la memoria de OpenCascade crece con cada cálculo y no se devuelve
+   (unos 0,3 MB por cálculo completo). Cuando pasa del límite y nadie está tocando el programa, se arranca un motor nuevo
+   y se recalcula el mismo modelo (sin volver atrás). Límite: localStorage «mol3d_limiteMotor» en MB (0 = nunca) o «?limiteMotor=». */
+const LIMITE_MOTOR_MB = 300, REPOSO_MS = 15000;
+function iniciarVigilanciaMemoria() {
+  const q = /[?&]limiteMotor=(\d+)/.exec(location.search);
+  const mb = q ? +q[1] : +(lsGet('mol3d_limiteMotor', LIMITE_MOTOR_MB));
+  MOTOR.limite = (isFinite(mb) ? mb : LIMITE_MOTOR_MB) * 1048576;
+  const reposo = /[?&]reposo=(\d+)/.exec(location.search), msReposo = reposo ? +reposo[1] : REPOSO_MS;
+  const marca = () => { MOTOR.ultimaAccion = Date.now(); };
+  ['pointerdown', 'pointermove', 'keydown', 'wheel'].forEach(ev => window.addEventListener(ev, marca, { capture: true, passive: true }));
+  setInterval(() => {
+    // solo si ha pasado del límite y ha crecido de verdad desde que arrancó (un motor nuevo ya ocupa unos 100 MB)
+    if (!MOTOR.remoto || MOTOR.reiniciando || !MOTOR.limite || MOTOR.mem < MOTOR.limite || MOTOR.mem < MOTOR.memBase + 16 * 1048576) return;
+    if (RG.enCurso || RG.pendiente || MOTOR.esperas.size || FALTA.pares.size || ED.arrastre || REPRO.activo) return;
+    if (Date.now() - MOTOR.ultimaAccion < msReposo) return;
+    console.info('Mol3D: motor reiniciado para liberar memoria (' + Math.round(MOTOR.mem / 1048576) + ' MB)');
+    reiniciarMotor({ txt: '⏳ Liberando memoria del motor…' });
+  }, Math.min(5000, Math.max(500, msReposo / 3)));
 }
 function motorCaido(txt) { console.error(txt); if (!MOTOR.reiniciando) pararMotor(false, 'El motor de cálculo se ha reiniciado'); }
 
@@ -431,6 +465,7 @@ function aplicarRegen(r) {
   const ult = r.fin > 0 ? CACHE.estados[r.fin - 1] : null;
   ESTADO = ult ? { cuerpos: new Map(ult.cuerpos), datos: new Map(ult.datos) } : { cuerpos: new Map(), datos: new Map() };
   ESTADO.ms = r.ms; ESTADO.desde = r.k;
+  if (r.mem) { MOTOR.mem = r.mem; if (!MOTOR.memBase) MOTOR.memBase = r.mem; }   // memBase: la del motor recién arrancado
   // se olvidan las formas y mallas que ya no salen en ningún estado (el worker hace lo mismo con las suyas)
   const vivas = new Set(), vivasM = new Set();
   CACHE.estados.forEach(e => e && e.cuerpos.forEach(c => { if (c.forma) vivas.add(c.forma.id); if (c.malla) vivasM.add(c.malla); }));
@@ -516,7 +551,7 @@ function wRegen(m, tr) {
   CACHE.estados.forEach(e => e && e.cuerpos.forEach(c => { if (c.forma) vivas.add(c.forma); if (c.malla) vivasM.add(c.malla); }));
   WREG.formas.forEach((s, id) => { if (!vivas.has(s)) { WREG.formas.delete(id); WREG.ids.delete(s); WREG.enviado.delete(id); } });
   WREG.mallas.forEach((ma, id) => { if (!vivasM.has(ma)) { WREG.mallas.delete(id); WREG.idsM.delete(ma); } });
-  return { k, fin, res, estados, ms: ESTADO.ms, formas, mallas: nuevasM, mut };
+  return { k, fin, res, estados, ms: ESTADO.ms, formas, mallas: nuevasM, mut, mem: tamWasm(K.oc) + tamWasm(K.mf) };
 }
 
 /* ===================== SÓLIDOS EXACTOS (B-rep, OpenCascade) ===================== */
@@ -5278,6 +5313,7 @@ async function iniciar() {
   const carga = $('#carga'), barra = $('#cargaBarra'), txt = $('#cargaTxt');
   try {
     await iniciarMotores((t, p) => { txt.textContent = t; barra.style.width = p + '%'; });
+    if (MOTOR.remoto) iniciarVigilanciaMemoria();
   } catch (e) {
     txt.innerHTML = '<b>No se han podido cargar los motores 3D.</b><br>' + esc(textoError(e)) + '<br>Usa Chrome, Edge o Firefox actualizados y copia la carpeta completa del programa.';
     carga.classList.add('error');
@@ -5289,7 +5325,7 @@ async function iniciar() {
   camara('iso');
   dialogoInicio(true);
 }
-if (ENTORNO === 'pagina') window.Mol3D = { esperar: () => esperarRegen(), MOTOR, pararMotor, _dbg: { aristasB: (...a) => aristasB(...a), cajaB: (...a) => cajaB(...a), puntosArista: (...a) => puntosArista(...a), explorar: (...a) => explorar(...a), unicas: (...a) => unicas(...a), jaulaMovida: (...a) => jaulaMovida(...a), vistasHLR: (...a) => vistasHLR(...a), explorarA: s => explorar(s, 'TopAbs_EDGE'), leerSVG: t => leerSVG(t), leerDXF: t => leerDXF(t), cargarDocumento: x => { cargarDocumento(x); actualizarTodo(); } }, get D() { return D; }, get ESTADO() { return ESTADO; }, K, cargarEjemplo, regenerar, actualizarTodo, entrarEdicion, salirEdicion, nuevaOperacion, exportar, camara, UI, G, TIPOS, CACHE };
+if (ENTORNO === 'pagina') window.Mol3D = { esperar: () => esperarRegen(), MOTOR, pararMotor, llamarMotor, _dbg: { aristasB: (...a) => aristasB(...a), cajaB: (...a) => cajaB(...a), puntosArista: (...a) => puntosArista(...a), explorar: (...a) => explorar(...a), unicas: (...a) => unicas(...a), jaulaMovida: (...a) => jaulaMovida(...a), vistasHLR: (...a) => vistasHLR(...a), explorarA: s => explorar(s, 'TopAbs_EDGE'), leerSVG: t => leerSVG(t), leerDXF: t => leerDXF(t), cargarDocumento: x => { cargarDocumento(x); actualizarTodo(); } }, get D() { return D; }, get ESTADO() { return ESTADO; }, K, cargarEjemplo, regenerar, actualizarTodo, entrarEdicion, salirEdicion, nuevaOperacion, exportar, camara, UI, G, TIPOS, CACHE };
 if (ENTORNO === 'worker') iniciarTrabajador();
 else document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', iniciar) : iniciar();
 };

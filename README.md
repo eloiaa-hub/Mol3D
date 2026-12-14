@@ -1,6 +1,6 @@
 # Mol3D — Por Eloi A.A.
 
-**Versión 1.8** · novedades en [NOVEDADES.md](NOVEDADES.md)
+**Versión 1.8.1** · novedades en [NOVEDADES.md](NOVEDADES.md)
 
 **Portada en línea:** <https://eloiaa-hub.github.io/Mol3D/>
 

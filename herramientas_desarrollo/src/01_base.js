@@ -12,7 +12,7 @@ window.MOL3D_APP = function (ENTORNO) {
 const HAY_DOM = typeof document !== 'undefined';
 const $ = s => HAY_DOM ? document.querySelector(s) : null;
 const $$ = s => HAY_DOM ? Array.from(document.querySelectorAll(s)) : [];
-const VERSION = '1.8';
+const VERSION = '1.8.1';
 const T = window.THREE;
 
 /* ===================== UTILIDADES ===================== */

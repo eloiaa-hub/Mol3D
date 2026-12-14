@@ -164,6 +164,7 @@ async function iniciar() {
   const carga = $('#carga'), barra = $('#cargaBarra'), txt = $('#cargaTxt');
   try {
     await iniciarMotores((t, p) => { txt.textContent = t; barra.style.width = p + '%'; });
+    if (MOTOR.remoto) iniciarVigilanciaMemoria();
   } catch (e) {
     txt.innerHTML = '<b>No se han podido cargar los motores 3D.</b><br>' + esc(textoError(e)) + '<br>Usa Chrome, Edge o Firefox actualizados y copia la carpeta completa del programa.';
     carga.classList.add('error');
@@ -175,7 +176,7 @@ async function iniciar() {
   camara('iso');
   dialogoInicio(true);
 }
-if (ENTORNO === 'pagina') window.Mol3D = { esperar: () => esperarRegen(), MOTOR, pararMotor, _dbg: { aristasB: (...a) => aristasB(...a), cajaB: (...a) => cajaB(...a), puntosArista: (...a) => puntosArista(...a), explorar: (...a) => explorar(...a), unicas: (...a) => unicas(...a), jaulaMovida: (...a) => jaulaMovida(...a), vistasHLR: (...a) => vistasHLR(...a), explorarA: s => explorar(s, 'TopAbs_EDGE'), leerSVG: t => leerSVG(t), leerDXF: t => leerDXF(t), cargarDocumento: x => { cargarDocumento(x); actualizarTodo(); } }, get D() { return D; }, get ESTADO() { return ESTADO; }, K, cargarEjemplo, regenerar, actualizarTodo, entrarEdicion, salirEdicion, nuevaOperacion, exportar, camara, UI, G, TIPOS, CACHE };
+if (ENTORNO === 'pagina') window.Mol3D = { esperar: () => esperarRegen(), MOTOR, pararMotor, llamarMotor, _dbg: { aristasB: (...a) => aristasB(...a), cajaB: (...a) => cajaB(...a), puntosArista: (...a) => puntosArista(...a), explorar: (...a) => explorar(...a), unicas: (...a) => unicas(...a), jaulaMovida: (...a) => jaulaMovida(...a), vistasHLR: (...a) => vistasHLR(...a), explorarA: s => explorar(s, 'TopAbs_EDGE'), leerSVG: t => leerSVG(t), leerDXF: t => leerDXF(t), cargarDocumento: x => { cargarDocumento(x); actualizarTodo(); } }, get D() { return D; }, get ESTADO() { return ESTADO; }, K, cargarEjemplo, regenerar, actualizarTodo, entrarEdicion, salirEdicion, nuevaOperacion, exportar, camara, UI, G, TIPOS, CACHE };
 if (ENTORNO === 'worker') iniciarTrabajador();
 else document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', iniciar) : iniciar();
 };

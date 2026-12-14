@@ -50,7 +50,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 
 <header class="port">
   <h1>Mol3D</h1>
-  <p>Manual de uso · versión 1.8 · Modelador 3D con historial de operaciones, sin internet · Por Eloi A.A.</p>
+  <p>Manual de uso · versión 1.8.1 · Modelador 3D con historial de operaciones, sin internet · Por Eloi A.A.</p>
 </header>
 
 <figure><img src="img/pantalla.jpg" alt="La pantalla de Mol3D con el jarrón de ejemplo"></figure>
@@ -301,6 +301,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 <p>El modelo se calcula <b>en segundo plano</b>: mientras tanto la ventana sigue respondiendo (se puede girar la vista, mirar el historial o cambiar otra medida). Si un cálculo tarda más de un momento, arriba aparece <b>«⏳ Calculando…»</b> con el botón <b>⏹ Parar</b>.</p>
 <figure><img class="estrecha" src="img/parar.jpg" alt="Aviso Calculando con el botón Parar" style="max-width:300px"></figure>
 <p>⏹ Parar corta el cálculo y deja el modelo como estaba <b>antes del último cambio</b>. El cambio no se pierde: con <b>↷ Rehacer</b> se recupera (por ejemplo, para poner una medida menos exigente). Es útil con una forma implícita con la malla muy fina, un vaciado de una forma complicada o un redondeo imposible que se queda pensando.</p>
+<p><b>Memoria en sesiones largas.</b> El motor de sólidos va ocupando algo más de memoria con cada cálculo y no la devuelve (unos 0,3 MB por cálculo completo de una pieza). Para que los ordenadores con poca memoria no se resientan en una clase larga, cuando el motor pasa de <b>300 MB</b> y llevas unos segundos sin tocar el programa, Mol3D lo <b>reinicia solo</b> y recalcula el mismo modelo: arriba sale un momento «⏳ Liberando memoria del motor…». No se pierde nada ni se vuelve atrás, y nunca pasa mientras estás trabajando.</p>
 <div class="caja">El motor tarda un par de segundos en volver a arrancar después de parar, y el primer cálculo tras arrancar es completo. Si un navegador no deja trabajar en segundo plano, Mol3D calcula en la propia ventana como en las versiones anteriores (entonces no sale ⏹ Parar).</div>
 
 <h2 id="vista">16. La vista 3D</h2>

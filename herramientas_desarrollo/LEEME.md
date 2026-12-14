@@ -55,6 +55,7 @@ Desde la versión 1.8, OpenCascade y Manifold se cargan **solo dentro de un work
 - Las expresiones y las restricciones del boceto se resuelven en la página antes de mandar el documento (el punto que se arrastra manda); el worker no las vuelve a resolver.
 - **⏹ Parar** tira el worker, arranca otro y vuelve al último documento calculado.
 - Si el navegador no deja crear el worker (o no saluda en 10 s), los motores se cargan en la página como antes. Con `Mol3D.html?motor=local` se fuerza este modo (útil para depurar).
+- **Reinicio automático**: el worker manda con cada resultado el tamaño de su memoria `.wasm` (`MOTOR.mem`). Si pasa del límite (300 MB; `localStorage` `mol3d_limiteMotor` en MB, 0 = nunca, o `?limiteMotor=`) y ha crecido desde que arrancó, tras 15 s sin ratón ni teclado (`?reposo=` en ms) se reinicia con `reiniciarMotor()` sin volver atrás.
 - Para pruebas: `await Mol3D.esperar()` se cumple cuando no queda nada por calcular.
 
 ## Cómo añadir una operación
